@@ -129,12 +129,21 @@ tr.tot td{font-weight:700;border-top:2px solid var(--navy);border-bottom:0}
   .brand,.grp,.side .advsel{display:none}
   .nav{width:auto;border-left:0;border-bottom:3px solid transparent;padding:8px 12px}
   .nav.on{border-bottom-color:var(--accent)}
-  .cols,.g3,.g4{grid-template-columns:1fr 1fr}
+  .cols,.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   main{padding:16px}
   .top{padding:10px 16px;position:static}
 }
-@media (max-width:620px){.cols,.g2,.g3,.g4{grid-template-columns:1fr}}
+@media (max-width:620px){.cols,.g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}}
 
+.more{position:relative}
+.more summary{list-style:none;user-select:none}.more summary::-webkit-details-marker{display:none}
+.more .menu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:6px;min-width:230px;z-index:30;display:flex;flex-direction:column}
+.more .menu button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer}
+.more .menu button:hover{background:var(--accent-2)}
+.more .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.more .menu .danger{color:var(--err)}
+.app>div{min-width:0}.dsel{min-width:0;max-width:100%}.dsel select{max-width:100%}
+.report{overflow-x:auto}@media (max-width:620px){.report{padding:16px}}
 .small{font-size:12px}
 .top{gap:8px}.top .btn{padding:6px 10px;font-size:13px}.top .who{min-width:180px}.dsel select{max-width:210px}
 .ro{padding:7px 0}
@@ -1001,7 +1010,9 @@ function render(){
   const names=people().map(pname).join(' & ');
   document.getElementById('top').innerHTML = `<div class="who"><b>${esc(names||'Nieuw dossier')}</b><small><span class="pill">${esc(d.id)}</span> &nbsp;${esc(a.name)} · ${eur(a.requestedMortgage)}</small></div>
   <label class="dsel"><span class="muted small">Actief dossier</span><select id="dosSel">${STORE.map(x=>`<option value="${x.dossier.id}"${x===S?' selected':''}>${esc(x.dossier.id)} — ${esc((x.dossier.hasPartner?x.dossier.people:[x.dossier.people[0]]).map(pname).join(' & '))}</option>`).join('')}</select></label>
-  <button class="btn" data-act="toggleNotes">Notities${d.privateNotes?' •':''}</button><button class="btn" data-act="newDossierModal">Nieuw dossier</button><button class="btn" data-act="demo">Voorbeeld</button><button class="btn" data-act="import">Importeren</button><button class="btn" data-act="export">Exporteren</button>${STORE.length>1?'<button class="btn ghost" data-act="delDossier">Dossier sluiten</button>':''}<button class="btn pri" data-act="print">Rapport</button>`;
+  <button class="btn" data-act="toggleNotes">Notities${d.privateNotes?' •':''}</button><button class="btn" data-act="newDossierModal">Nieuw dossier</button>
+  <details class="more"><summary class="btn">Meer ▾</summary><div class="menu"><button data-act="export">Dossier exporteren (JSON)</button><button data-act="import">Dossier importeren</button><button data-act="demo">Voorbeelddossier laden</button>${STORE.length>1?'<hr><button class="danger" data-act="delDossier">Dossier sluiten</button>':''}</div></details>
+  <button class="btn pri" data-act="print">Rapport</button>`;
   document.getElementById('view').innerHTML = (V[S.view]||V.overzicht)();
   document.getElementById('overlay').innerHTML = modalHTML() + drawerHTML();
 }
@@ -1039,6 +1050,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('input[data-p]')){ e.target.dispatchEvent(new Event('change',{bubbles:true})); } if(e.key==='Escape'&&(TMP.kind||S.ui.notesOpen)){TMP={};S.ui.notesOpen=false;render();} });
 document.addEventListener('click',e=>{
+  document.querySelectorAll('details.more[open]').forEach(m=>{ if(!m.contains(e.target) || e.target.closest('.menu [data-act]')) m.removeAttribute('open'); });
   const b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
   const act=b.dataset.act, arg=b.dataset.arg, a=adv(), d=S.dossier, c=comp(a), ap=app(a);
   const A={
