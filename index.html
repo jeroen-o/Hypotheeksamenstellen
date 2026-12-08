@@ -233,7 +233,7 @@ function newDossier(){
 function demoDossier(){
   const s = newDossier(); const d = s.dossier;
   d.id='HB-2026-0042'; d.hasPartner=true; d.children=1;
-  Object.assign(d.people[0],{firstName:'Sanne',lastName:'de Vries',birthDate:'1992-04-14',email:'sanne@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
+  Object.assign(d.people[0],{firstName:'Lotte',lastName:'Jansen',birthDate:'1992-04-14',email:'lotte@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
   Object.assign(d.people[1],{firstName:'Mark',prefix:'van',lastName:'Dijk',birthDate:'1990-09-02',email:'mark@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
   d.incomes=[
     {id:uid('i'),personId:'primary',kind:'loon',employer:'Zorggroep Midden',startDate:'2018-02-01',endDate:'',period:'maand',grossSalary:4500,holidayAllowancePct:8,inclusionPct:100},
