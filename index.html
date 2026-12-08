@@ -134,6 +134,33 @@ tr.tot td{font-weight:700;border-top:2px solid var(--navy);border-bottom:0}
   .top{padding:10px 16px;position:static}
 }
 @media (max-width:620px){.cols,.g2,.g3,.g4{grid-template-columns:1fr}}
+
+.small{font-size:12px}
+.top{gap:8px}.top .btn{padding:6px 10px;font-size:13px}.top .who{min-width:180px}.dsel select{max-width:210px}
+.ro{padding:7px 0}
+.star{color:var(--err);font-style:normal}
+input.req,select.req{border-color:#e9a8a2;background:#fffafa}
+.sep{border:0;border-top:1px solid var(--line);margin:18px 0}
+.dsel{display:flex;flex-direction:column;gap:2px}
+.dsel select{border:1px solid var(--line);border-radius:7px;padding:5px 8px;max-width:260px;background:#fff}
+.bulk{display:inline-flex;gap:6px;align-items:center;margin-left:8px;padding:4px 8px;border-radius:8px;background:var(--accent-2)}
+.modal{position:fixed;inset:0;background:rgba(15,30,50,.45);display:grid;place-items:start center;padding:40px 16px;overflow:auto;z-index:50}
+.mbox{background:#fff;border-radius:12px;padding:22px 24px;width:min(860px,100%);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:#fff;border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.12);padding:20px;z-index:40;overflow:auto}
+.phasebar{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}
+.phasebar span{font-size:11px;padding:3px 8px;border-radius:999px;background:#eef2f6;color:var(--muted)}
+.phasebar span.done{background:var(--ok-bg);color:var(--ok)}
+.phasebar span.cur{background:var(--accent);color:#fff;font-weight:600}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.step{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;font-size:12.5px}
+.step small{color:var(--muted);font-size:11px}
+.step.on{background:var(--ok-bg);border-color:#b9d8b0;color:var(--ok)}
+.step:disabled{opacity:.45;cursor:not-allowed}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.wq{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.wq .chk{padding:0;border:0}
+.timeline .tl{border-left:3px solid var(--accent);padding:4px 0 10px 12px;margin-left:4px}
+tr.selrow td{background:var(--accent-2)}
 </style>
 </head>
 <body>
@@ -144,6 +171,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--navy);border-bottom:0}
     <main id="view"></main>
   </div>
 </div>
+<div id="overlay"></div>
 <input type="file" id="importFile" accept="application/json" class="hidden">
 <script>
 "use strict";
@@ -158,7 +186,8 @@ const PARAMS = {
   nhgLimitEnergy: 498200,    // NHG-kostengrens met energiebesparende voorzieningen 2026
   starterLimit: 555000,      // woningwaardegrens startersvrijstelling OVB 2026
   minTestRate: 5.0,          // toetsrente bij rentevast < 10 jaar
-  aowAge: 67
+  aowAge: 67,
+  vat: 21
 };
 const OBJECTIVES = [
   ['bestaande_woning','Een bestaande woning kopen'],['nieuwbouw','Een nieuwbouwwoning kopen'],
@@ -167,9 +196,18 @@ const OBJECTIVES = [
 const FORMS = [['annuity','Annuïteit'],['linear','Lineair'],['interest_only','Aflossingsvrij']];
 const FISCAL = [['new','Nieuw (box 1)'],['old','Oud (box 1, overgangsrecht)'],['none','Geen (box 3)']];
 const ASSET_CATS = {spaarrekening:'Spaarrekening',beleggingsrekening:'Beleggingsrekening',spaarloon:'Spaarloon of levenslooprekening',overige:'Overige bezittingen'};
+const ASSET_LBL = {spaarrekening:'Bank',beleggingsrekening:'Instelling',spaarloon:'Instelling',overige:'Omschrijving'};
 const LIAB_CATS = {roodstand:'Betaalrekening met roodstandmogelijkheid',doorlopend_krediet:'Doorlopend krediet',persoonlijke_lening:'Persoonlijke lening',private_lease:'Private lease',studieschuld_sf35:'Studieschuld (leenstelsel, SF35)',studieschuld_sf15:'Studieschuld (basisbeurs, SF15)',alimentatie_ex_partner:'Alimentatie ex-partner'};
 const INCOME_KINDS = {loon:'Loondienst',onderneming:'Onderneming',uitkering:'Uitkering',pensioen:'Pensioen',overig:'Overig inkomen'};
+const LEGAL_FORMS = ['Eenmanszaak','BV','VOF','Maatschap','CV','NV','Stichting'];
+const BENEFIT_TYPES = ['WW','IVA','WGA','Wajong','WAZ','ANW','Bijstand','Nabestaandenuitkering','RWW','Verzekering','Wachtgeld'];
+const OTHER_SOURCES = ['Partneralimentatie','Huurinkomsten','AOW-partnertoeslag','Resultaat uit overige werkzaamheden','Schenking','Anders'];
 const LABELS = ['','A++++ MET GARANTIE','A++++','A+++','A++','A+','A','B','C','D','E','F','G'];
+const PHASES = [['concept','Concept aanvraag'],['submitted','Aangevraagd'],['indicative_offer','Renteaanbod ontvangen'],['documents','Stukken in behandeling'],['underwriting','Definitieve beoordeling'],['binding_offer','Bindend aanbod'],['notary','Naar notaris'],['servicing','Lopend'],['completed','Gepasseerd'],['closed','Beëindigd']];
+const DOC_STATUS = [['requested','Gevraagd'],['received','Ontvangen'],['reviewed','Gecontroleerd'],['sent','Naar bank'],['accepted','Geaccepteerd'],['returned','Retour bank']];
+const COND_STATUS = [['unknown','Onbekend'],['provisional','Voorlopige datum'],['final','Definitieve datum'],['na','Niet van toepassing']];
+const SIGN_ROUTES = [['signed_return','Getekend retour'],['appointment','Ondertekenen op afspraak'],['notary','Ondertekenen bij notaris'],['info','Alleen ter informatie']];
+const OFFER_STEPS = [['toClient','Naar klant'],['signedReceived','Getekend ontvangen'],['toLender','Naar geldgever'],['processed','Verwerkt door bank']];
 const CHECKLIST = [
   ['rapport','Adviesrapport bij geselecteerde samenstelling'],['aanvraag','Aanvraag voorbereid vanuit geselecteerd advies'],
   ['aanbod','Controleer ontvangst bindend aanbod'],['getekend','Controleer verwerking getekend aanbod door geldgever'],
@@ -187,83 +225,109 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const nf = (d) => new Intl.NumberFormat('nl-NL',{minimumFractionDigits:d,maximumFractionDigits:d});
 const eur = (x, d=0) => new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',minimumFractionDigits:d,maximumFractionDigits:d}).format(x||0);
 const pct = (x, d=2) => nf(d).format(x||0) + '%';
-const num = (x, d=0) => nf(d).format(x||0);
 const dNL = s => (!s || s.length < 10) ? '—' : s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4);
 const sum = (a, f) => a.reduce((s, x) => s + (f ? f(x) : x), 0);
-function addMonths(iso, m){ // laatste dag van maand (start + m)
+const today = () => new Date().toISOString().slice(0,10);
+const nowStamp = () => new Date().toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'});
+const lbl = (list,k) => (list.find(x=>x[0]===k)||[,k])[1];
+function addDays(iso,n){const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+function addMonths(iso, m){
   const p = (iso||'2027-03-01').slice(0,10).split('-').map(Number);
   const a = p[0]*12 + (p[1]-1) + m, y = Math.floor(a/12), mo = a % 12;
   const d = new Date(Date.UTC(y, mo+1, 0)).getUTCDate();
   return {period:`${y}-${String(mo+1).padStart(2,'0')}`, dueDate:`${y}-${String(mo+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`, year:y};
 }
-function monthsBetween(a,b){const [y1,m1]=a.slice(0,7).split('-').map(Number),[y2,m2]=b.slice(0,7).split('-').map(Number);return Math.max(0,(y2*12+m2)-(y1*12+m1));}
-function ageAt(birth, at){ if(!birth||birth.length<10) return null; const b=birth.split('-').map(Number), t=at.split('-').map(Number); let a=t[0]-b[0]; if(t[1]<b[1]||(t[1]===b[1]&&t[2]<b[2])) a--; return a; }
+function ageAt(birth, at){ if(!birth||birth.length<10||!at) return null; const b=birth.split('-').map(Number), t=at.split('-').map(Number); let a=t[0]-b[0]; if(t[1]<b[1]||(t[1]===b[1]&&t[2]<b[2])) a--; return a; }
 function annuity(P, r, n){ if(n<=0||P<=0) return 0; if(r<=1e-12) return R2(P/n); return R2(P*r/(1-(1+r)**-n)); }
 
 /* ================== STATE ================== */
-let S;
-function emptyPerson(role){return {id:role,role,firstName:'',prefix:'',lastName:'',birthDate:'',email:'',phone:'',address:'',zip:'',city:''};}
-function newPart(o={}){return Object.assign({id:uid('p'),owner:'joint',form:'annuity',principal:0,annualRatePct:4.10,fixedRateMonths:120,subsequentAnnualRatePct:4.10,termMonths:360,fiscalRegime:'new',deductionMonths:360},o);}
-function newComposition(name, parts){return {id:uid('c'),name:name||'Nieuwe opzet',parts:parts||[newPart()],extraRepayments:[]};}
+let STORE = [], S, TMP = {};
+function emptyPerson(role){return {id:role,role,firstName:'',prefix:'',lastName:'',birthDate:'',gender:'',email:'',phone:'',address:'',zip:'',city:''};}
+function newKid(o={}){return Object.assign({id:uid('k'),firstName:'',prefix:'',lastName:'',birthDate:'',gender:'',livingAtHome:true,coParenting:false},o);}
+function newPart(o={}){return Object.assign({id:uid('p'),owner:'joint',form:'annuity',principal:0,annualRatePct:4.2,fixedRateMonths:120,subsequentAnnualRatePct:5,termMonths:360,fiscalRegime:'new',deductionMonths:360,origin:'nieuw'},o);}
+function newComposition(name, parts){return {id:uid('c'),name:name||'Nieuwe opzet',revision:1,parts:parts||[newPart()],extraRepayments:[]};}
+function emptyAlloc(){return {primary:{ewr:0,savings:0,other:0},partner:{ewr:0,savings:0,other:0}};}
 function newAdvice(name){
   const c = newComposition('Opzet 1');
   return {id:uid('a'),name:name||'Nieuw hypotheekadvies',objective:'bestaande_woning',assessmentRatePct:5,maxNetMonthlyBudget:null,notes:'',
-    purchasePrice:0,marketValue:0,wozValue:0,energyLabel:'',closingDate:'2027-03-01',buildYear:'',
+    purchasePrice:0,marketValue:0,marketValueAfterRenovation:0,wozValue:0,energyLabel:'',closingDate:'2027-03-01',buildYear:'',
+    deliveryDate:'',buildPlanNo:'',plotNo:'',landOwned:false,
     transferTaxRatePct:2,transferTaxAmount:null,deedOfTransferFee:0,renovationBudget:0,energySavingMeasures:0,
-    constructionInterest:0,additionalWork:0,existingDebtToRefinance:0,penaltyInterest:0,consumptiveAmount:0,buyoutExPartner:0,separationFinancingMode:'full',
+    constructionInterest:0,additionalWork:0,existingDebtToRefinance:0,penaltyInterest:0,consumptiveAmount:0,buyoutExPartner:0,takeoverExPartnerMortgage:0,separationFinancingMode:'full',
     appraisalFee:0,mediationFee:0,adviceFee:0,mortgageDeedFee:0,landRegistryFee:0,otherDeductibleCosts:0,
-    nhgEnabled:false,nhgFeeScenario:'full_loan',nhgExisting:0,
-    requestedMortgage:0,registration:0,bridgeAmount:0,bridgeRatePct:5,bridgeMonths:6,
-    alloc:{ewr:0,savings:0,other:0},
+    nhgEnabled:false,nhgFeeScenario:'full_loan',nhgExisting:0,nhgFee:0,
+    requestedMortgage:0,registration:0,bridgeAmount:0,bridgeRatePct:4,bridgeMonths:6,
+    alloc:emptyAlloc(),
     taxRatePct:PARAMS.taxRatePct,ewfEnabled:true,
-    compositions:[c],selectedCompositionId:c.id,activeCompositionId:c.id,
-    motivation:{forms:'',amount:'',terms:'',fixedPeriods:'',taxation:'',other:''},
-    checklist:{}};
+    compositions:[c],selectedCompositionId:null,activeCompositionId:c.id,genMethod:'wettelijk_leeg',
+    motivation:{forms:'',amount:'',terms:'',fixedPeriods:'',taxation:'',other:'',deviates:false,deviation:''},
+    checklist:{},applications:[],activeApplicationId:null};
 }
-function newDossier(){
+function newDossier(o={}){
   const a = newAdvice('Hypotheekadvies 1');
-  return {view:'overzicht',activeAdviceId:a.id,
-    dossier:{id:'HB-'+new Date().getFullYear()+'-'+String(Math.floor(Math.random()*9000)+1000),hasPartner:false,kids:[],
+  const year = new Date().getFullYear();
+  return {view:'overzicht',activeAdviceId:a.id,ui:{personTab:'primary',schedMode:'year',selParts:[],bulkRate:null,appTab:'aanvraag',notesOpen:false,sampleTab:'deel'},
+    dossier:{id:'HB-'+year+'-'+String(Math.floor(Math.random()*9000)+1000),hasPartner:false,kids:[],factRevision:1,privateNotes:'',
       people:[emptyPerson('primary'),emptyPerson('partner')],
+      profile:{status:'none',goal:'aankoop',pension:{primary:false,partner:false},startedAt:'',validUntil:''},
       incomes:[],assets:[],assetSettings:{primary:{wealthForBorrowingCapacity:0,unforeseenReserve:0},partner:{wealthForBorrowingCapacity:0,unforeseenReserve:0}},
-      liabilities:[],housing:{type:'huurwoning',baseRent:0,serviceCosts:0,otherCosts:0,marketValue:0,status:'blijven',sellingPrice:0,sellingCosts:0,primaryOwnershipPct:50,existingParts:[]},
-      notes:''},
+      liabilities:[],housing:{type:'huurwoning',livesTogether:true,baseRent:0,serviceCosts:0,otherCosts:0,marketValue:0,wozValue:0,propertyType:'',leaseholdCanon:0,status:'blijven',sellingPrice:0,sellingCosts:0,disposalDate:'',existingMortgageRegistration:0,primaryOwnershipPct:50,existingParts:[],history:[]}},
     advices:[a]};
 }
 function demoDossier(){
   const s = newDossier(); const d = s.dossier;
-  d.id='HB-2026-0042'; d.hasPartner=true; d.kids=[{id:uid('k'),firstName:'Noor',lastName:'van Dijk',birthDate:'2021-06-18',livingAtHome:true,coParenting:false}];
-  Object.assign(d.people[0],{firstName:'Lotte',lastName:'Jansen',birthDate:'1992-04-14',email:'lotte@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
-  Object.assign(d.people[1],{firstName:'Mark',prefix:'van',lastName:'Dijk',birthDate:'1990-09-02',email:'mark@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
+  d.id='HB-2026-0042'; d.hasPartner=true;
+  d.kids=[newKid({firstName:'Noor',lastName:'van Dijk',birthDate:'2021-06-18',gender:'vrouw'})];
+  Object.assign(d.people[0],{firstName:'Lotte',lastName:'Jansen',birthDate:'1992-04-14',gender:'vrouw',email:'lotte@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
+  Object.assign(d.people[1],{firstName:'Mark',prefix:'van',lastName:'Dijk',birthDate:'1990-09-02',gender:'man',email:'mark@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
   d.incomes=[
     {id:uid('i'),personId:'primary',kind:'loon',employer:'Zorggroep Midden',startDate:'2018-02-01',endDate:'',period:'maand',grossSalary:4500,holidayAllowancePct:8,inclusionPct:100},
     {id:uid('i'),personId:'partner',kind:'loon',employer:'Bouwbedrijf Noord',startDate:'2020-06-01',endDate:'',period:'maand',grossSalary:3000,holidayAllowancePct:8,inclusionPct:100}];
   d.assets=[
-    {id:uid('v'),personId:'primary',category:'spaarrekening',institution:'Rabobank',description:'Spaarrekening',balance:40000,monthlyDeposit:400},
-    {id:uid('v'),personId:'partner',category:'beleggingsrekening',institution:'Meesman',description:'Indexfonds',balance:16400,monthlyDeposit:150}];
+    {id:uid('v'),personId:'primary',category:'spaarrekening',institution:'Rabobank',description:'Spaarrekening',balance:40000,balanceDate:'2026-11-30',monthlyDeposit:400},
+    {id:uid('v'),personId:'partner',category:'beleggingsrekening',institution:'Meesman',description:'Indexfonds',balance:16400,balanceDate:'2026-11-30',monthlyDeposit:150}];
   d.assetSettings.primary.unforeseenReserve=5000;
-  d.liabilities=[{id:uid('l'),personId:'partner',category:'persoonlijke_lening',description:'Auto',creditLimit:0,monthlyPayment:150,annualAmount:0,currentBalance:5000,interestPct:7.5,termMonths:36,startDate:'2025-01-01',endDate:'2028-01-01',repayBeforeMortgage:false}];
+  d.liabilities=[{id:uid('l'),personId:'partner',category:'persoonlijke_lening',provider:'Santander',description:'Auto',creditLimit:0,monthlyPayment:150,annualAmount:0,originalPrincipal:7000,currentBalance:5000,interestPct:7.5,termMonths:36,startDate:'2025-01-01',endDate:'2028-01-01',boxType:'',repayBeforeMortgage:false,settlementDate:'',settlementSource:''}];
   Object.assign(d.housing,{type:'huurwoning',baseRent:1000,serviceCosts:150,otherCosts:0});
   const a = s.advices[0];
   Object.assign(a,{name:'Een bestaande woning kopen',purchasePrice:300000,marketValue:300000,wozValue:290000,energyLabel:'A',closingDate:'2027-03-01',buildYear:'1998',
     transferTaxRatePct:2,deedOfTransferFee:1000,appraisalFee:795,adviceFee:2950,mortgageDeedFee:855,requestedMortgage:272300,registration:300000,
-    maxNetMonthlyBudget:1500,alloc:{ewr:0,savings:39300,other:0},notes:'Starters met wens tot zekerheid in maandlasten; voorkeur 10 jaar rentevast.'});
+    maxNetMonthlyBudget:1500,notes:'Starters met wens tot zekerheid in maandlasten; voorkeur 10 jaar rentevast.'});
+  a.alloc.primary.savings=35000; a.alloc.partner.savings=4300;
   const c1 = newComposition('Gevoeligheidsanalyse (6,20% annuïteit)',[newPart({principal:272300,annualRatePct:6.2,subsequentAnnualRatePct:6.2})]);
   const c2 = newComposition('Basis — 10 jaar vast',[newPart({principal:272300,annualRatePct:4.1,subsequentAnnualRatePct:4.6})]);
   const c3 = newComposition('Mix annuïteit + lineair',[newPart({principal:200000,annualRatePct:4.05,subsequentAnnualRatePct:4.6,fixedRateMonths:240}),newPart({form:'linear',principal:72300,annualRatePct:4.0,subsequentAnnualRatePct:4.6})]);
   a.compositions=[c1,c2,c3]; a.selectedCompositionId=c1.id; a.activeCompositionId=c1.id;
   return s;
 }
-S = demoDossier();
+function migrate(s){ // oudere exports bijwerken
+  const n = newDossier(), d = s.dossier;
+  s.ui = Object.assign(n.ui, s.ui||{});
+  for(const k of Object.keys(n.dossier)) if(d[k]===undefined) d[k]=JSON.parse(JSON.stringify(n.dossier[k]));
+  if(!Array.isArray(d.kids)) d.kids=[];
+  if(d.children){ for(let i=0;i<+d.children;i++) d.kids.push(newKid()); delete d.children; }
+  if(d.notes && !d.privateNotes){ d.privateNotes=d.notes; delete d.notes; }
+  for(const k of Object.keys(n.dossier.housing)) if(d.housing[k]===undefined) d.housing[k]=JSON.parse(JSON.stringify(n.dossier.housing[k]));
+  const na = newAdvice();
+  for(const a of s.advices){
+    for(const k of Object.keys(na)) if(a[k]===undefined) a[k]=JSON.parse(JSON.stringify(na[k]));
+    if(a.alloc && a.alloc.primary===undefined){ const o=a.alloc; a.alloc=emptyAlloc(); a.alloc.primary={ewr:o.ewr||0,savings:o.savings||0,other:o.other||0}; }
+    for(const c of a.compositions){ if(!c.revision) c.revision=1; }
+    for(const k of Object.keys(na.motivation)) if(a.motivation[k]===undefined) a.motivation[k]=na.motivation[k];
+  }
+  return s;
+}
+S = demoDossier(); STORE = [S];
 const adv = () => S.advices.find(a => a.id === S.activeAdviceId) || S.advices[0];
 const comp = (a=adv()) => a.compositions.find(c => c.id === a.activeCompositionId) || a.compositions[0];
 const selComp = (a=adv()) => a.compositions.find(c => c.id === a.selectedCompositionId);
+const app = (a=adv()) => a.applications.find(x => x.id === a.activeApplicationId);
 const people = () => S.dossier.hasPartner ? S.dossier.people : [S.dossier.people[0]];
 const kidsHome = d => (d.kids||[]).filter(k=>k.livingAtHome);
-const pname = p => [p.firstName,p.prefix,p.lastName].map(x=>(x||'').trim()).filter(Boolean).join(' ') || (p.role==='primary'?'Aanvrager':'Partner');
-const kname = k => [k.firstName,k.lastName].map(x=>(x||'').trim()).filter(Boolean).join(' ');
+const pname = p => [p.firstName,p.prefix,p.lastName].map(x=>(x||'').trim()).filter(Boolean).join(' ') || (p.role==='primary'?'Aanvrager':p.role==='partner'?'Partner':'Kind');
 const ownerName = o => o==='joint' ? 'Gezamenlijk' : pname(S.dossier.people.find(p=>p.id===o) || {role:o});
 const ownerOpts = () => [['joint','Gezamenlijk'],...people().map(p=>[p.id,pname(p)])];
+const personOpts = () => people().map(p=>[p.id,pname(p)]);
 
 /* ================== BEREKENINGEN ================== */
 function annualSalary(i){const t=i.period==='maand'?12:i.period==='4weken'?13:1;const n=R2(i.grossSalary*t);return R2(n+R2(n*(i.holidayAllowancePct/100)));}
@@ -274,13 +338,19 @@ function incomeToets(i){
     case 'onderneming':
       if(i.method==='inkomensverklaring') return R2(Math.max(0,i.declarationAmount||0)*incl);
       { const avg=((i.year1Amount||0)+(i.year2Amount||0)+(i.year3Amount||0))/3; return R2(Math.max(0,Math.min(avg,i.year1Amount||0))*incl); }
-    case 'uitkering': { const t=Math.max(0,i.grossAnnual||0); return R2(R2(t+R2(t*((i.holidayAllowancePct||0)/100)))*incl); }
+    case 'uitkering': { const t=Math.max(0,i.grossAnnual||0); return R2(R2(t+R2(t*0.08))*incl); }
+    case 'pensioen': return R2(Math.max(0,i.projectedAnnual||0)*incl);
     default: return R2(Math.max(0,i.grossAnnual||0)*incl);
   }
 }
-const incomeActive = (i, date) => !i.endDate || i.endDate > date;
+// Pensioen telt pas mee vanaf de ingangsdatum; overige inkomens tot de einddatum.
+function incomeActive(i, date){
+  if(i.kind==='pensioen') return !!i.startDate && !!date && date>=i.startDate;
+  return !i.endDate || !date || i.endDate > date;
+}
 function toetsInkomen(d, date, personId){
-  return R2(sum(d.incomes.filter(i => (!date || incomeActive(i,date)) && (!personId || i.personId===personId) && (d.hasPartner || i.personId==='primary')), incomeToets));
+  const dt = date===undefined ? adv().closingDate : date;
+  return R2(sum(d.incomes.filter(i => incomeActive(i,dt) && (!personId || i.personId===personId) && (d.hasPartner || i.personId==='primary')), incomeToets));
 }
 function liabMonthly(l){
   switch(l.category){
@@ -292,12 +362,14 @@ function liabMonthly(l){
   }
 }
 const liabActive = (l, date) => !l.repayBeforeMortgage && (!l.endDate || l.endDate > date);
+const liabOfDossier = d => d.liabilities.filter(l=>d.hasPartner||l.personId==='primary');
 const isStudy = l => l.category==='studieschuld_sf35'||l.category==='studieschuld_sf15';
+function settlements(d){ return liabOfDossier(d).filter(l=>l.repayBeforeMortgage && l.currentBalance>0).map(l=>({l,amount:R2(l.currentBalance),date:l.settlementDate||l.endDate,source:l.settlementSource})); }
 function rateIdx(rate){let t=0;for(let n=0;n<WQ.rateSteps.length;n++) if(rate>=WQ.rateSteps[n]) t=n;return t;}
 function studyFactor(rate){return WQ.studyFactor[rateIdx(rate)] ?? 1.4;}
 function obligations(d, date, box, rate){
   const f=studyFactor(rate);
-  return R2(sum(d.liabilities.filter(l=>liabActive(l,date)&&(d.hasPartner||l.personId==='primary')), l => box==='box1'&&isStudy(l) ? liabMonthly(l)*f : liabMonthly(l)));
+  return R2(sum(liabOfDossier(d).filter(l=>liabActive(l,date)), l => box==='box1'&&isStudy(l) ? liabMonthly(l)*f : liabMonthly(l)));
 }
 function woonquote(income, rate, aow, box){
   const tb = WQ[box==='box3' ? (aow?'box3Aow':'box3') : (aow?'box1Aow':'box1')];
@@ -306,37 +378,42 @@ function woonquote(income, rate, aow, box){
 }
 function energyBonus(label){const t=(label||'').trim().toUpperCase();
   return (t==='A++++ (MET EPG)'||t==='A++++ MET GARANTIE')?40000:t==='A++++'?30000:t==='A+++'?25000:(t==='A++'||t==='A+')?20000:(t==='A'||t==='B')?10000:(t==='C'||t==='D')?5000:0;}
-function housingCost(h){return h.type==='huurwoning'?R2(h.baseRent+h.serviceCosts+h.otherCosts):h.type==='koopwoning'?R2(sum(h.existingParts,p=>R2(p.outstandingBalance*(p.annualRatePct/1200)))):0;}
+function housingCost(h){return h.type==='huurwoning'?R2(h.baseRent+h.serviceCosts+h.otherCosts):h.type==='koopwoning'?R2(sum(h.existingParts,p=>R2(p.outstandingBalance*(p.annualRatePct/1200)))+(h.leaseholdCanon||0)/12):0;}
 function surplus(h){
   if(h.type!=='koopwoning') return {total:0,primary:0,partner:0,basis:'Geen koopwoning in inventarisatie'};
   const v = h.status==='verkocht'?h.sellingPrice:h.marketValue, debt=sum(h.existingParts,p=>p.outstandingBalance);
   const t = Math.max(0,R2(v-debt-h.sellingCosts)), a=h.primaryOwnershipPct/100;
-  return {total:t,primary:R2(t*a),partner:R2(t*(1-a)),basis:(h.status==='verkocht'?'Verkoopprijs':'Marktwaarde')+' − schuld − verkoopkosten'};
+  return {total:t,primary:R2(t*a),partner:R2(t*(1-a)),basis:(h.status==='verkocht'?'Verkoopprijs':'Marktwaarde')+' − schuld − verkoopkosten, verdeeld naar eigendomsaandeel'};
 }
-function nhgFee(a){
+function nhgCalc(a){
   const s=a.nhgFeeScenario, base = s==='full_loan'?Math.max(0,a.requestedMortgage):s==='exempt'?0:Math.max(0,a.requestedMortgage-Math.max(0,a.nhgExisting));
-  return a.nhgEnabled ? Math.round(PARAMS.nhgFeePct/100*base) : 0;
+  return Math.round(PARAMS.nhgFeePct/100*base);
 }
 function transferTax(a){ if(a.objective!=='bestaande_woning') return 0; return a.transferTaxAmount ?? Math.round(a.purchasePrice*(a.transferTaxRatePct/100)); }
-function availableOwnFunds(d){
-  const ppl = people().map(p=>p.id);
-  const assets = d.assets.filter(x=>ppl.includes(x.personId));
-  const reserve = sum(ppl, id => d.assetSettings[id]?.unforeseenReserve||0);
-  return {savings: Math.max(0,R2(sum(assets.filter(x=>x.category!=='spaarloon'),x=>x.balance)-reserve)), total:R2(sum(assets,x=>x.balance)), reserve, ewr: surplus(d.housing).total};
+function personFunds(d, pid){
+  const assets=d.assets.filter(x=>x.personId===pid), reserve=d.assetSettings[pid]?.unforeseenReserve||0, s=surplus(d.housing);
+  const total=R2(sum(assets,x=>x.balance)), liquid=R2(sum(assets.filter(x=>x.category!=='spaarloon'),x=>x.balance));
+  return {total,reserve,savings:Math.max(0,R2(liquid-reserve)),ewr:pid==='primary'?s.primary:(d.hasPartner?s.partner:0),counted:d.assetSettings[pid]?.wealthForBorrowingCapacity||0};
 }
+function availableOwnFunds(d){
+  const ps=people().map(p=>personFunds(d,p.id));
+  return {savings:R2(sum(ps,x=>x.savings)),total:R2(sum(ps,x=>x.total)),reserve:R2(sum(ps,x=>x.reserve)),ewr:surplus(d.housing).total};
+}
+function allocTotal(a){ return R2(sum(people(), p => { const x=a.alloc[p.id]||{}; return (x.ewr||0)+(x.savings||0)+(x.other||0); })); }
 function funding(a){
   let prop;
   if(a.objective==='nieuwbouw') prop=R2(a.purchasePrice+a.constructionInterest+a.additionalWork+a.energySavingMeasures);
   else if(a.objective==='oversluiten'||a.objective==='aanpassen') prop=R2(a.existingDebtToRefinance+a.penaltyInterest+a.renovationBudget+a.consumptiveAmount+a.energySavingMeasures);
   else if(a.objective==='evalueren') prop=0;
-  else if(a.objective==='relatiebeeindiging') prop=R2(a.buyoutExPartner+a.deedOfTransferFee+(a.separationFinancingMode==='second'?0:a.penaltyInterest));
+  else if(a.objective==='relatiebeeindiging') prop=R2(a.buyoutExPartner+a.deedOfTransferFee+(a.separationFinancingMode==='second'?0:a.penaltyInterest+a.takeoverExPartnerMortgage));
   else prop=R2(a.purchasePrice+transferTax(a)+a.deedOfTransferFee+a.renovationBudget+a.energySavingMeasures);
-  const nhg=nhgFee(a);
+  const nhg=a.nhgEnabled?(a.nhgFee||0):0;
   const fin=R2(a.appraisalFee+a.mediationFee+a.adviceFee+a.mortgageDeedFee+a.landRegistryFee+a.otherDeductibleCosts+nhg);
   const need = a.objective==='evalueren'?0:R2(prop+fin);
-  const alloc = R2(a.alloc.ewr+a.alloc.savings+a.alloc.other);
+  const alloc = allocTotal(a);
   const required = R2(need - a.requestedMortgage - a.bridgeAmount);
-  const bridge = (a.bridgeAmount>0&&a.bridgeMonths>0) ? {monthly:R2(a.bridgeRatePct/100*a.bridgeAmount/12), total:R2(R2(a.bridgeRatePct/100*a.bridgeAmount/12)*a.bridgeMonths)} : {monthly:0,total:0};
+  const bm = R2(a.bridgeRatePct/100*a.bridgeAmount/12);
+  const bridge = (a.bridgeAmount>0&&a.bridgeMonths>0) ? {monthly:bm,total:R2(bm*a.bridgeMonths)} : {monthly:0,total:0};
   return {prop,fin,nhg,need,alloc,required,diff:R2(alloc-required),ltv:a.marketValue>0?a.requestedMortgage/a.marketValue*100:null,bridge};
 }
 function hillen(year){ return year<2019?1:Math.max(0,(30-(year-2018))/30); }
@@ -372,15 +449,15 @@ function calcComposition(c, a){
     for(const s of sch){const x=s[m]; if(x){o+=x.open;i+=x.int;dd+=x.ded;pr+=x.prin;ex+=x.ex;bu+=x.bullet;cl+=x.close;}}
     [o,i,dd,pr,ex,bu,cl]=[o,i,dd,pr,ex,bu,cl].map(R2);
     const gross=R2(i+pr+ex);
-    // fiscaal: aftrek rente minus EWF; bij EWF > rente geldt Hillen-aftrek
     const ewf = (o>0 || dd>0) ? ewfM : 0;
-    let fe = dd>=ewf ? R2((dd-ewf)*tax) : -R2((ewf-dd)*(1-hillen(year))*tax);
+    const fe = dd>=ewf ? R2((dd-ewf)*tax) : -R2((ewf-dd)*(1-hillen(year))*tax);
     const net=R2(gross-fe);
     tI=R2(tI+i);tP=R2(tP+pr+ex);tB=R2(tB+bu);tG=R2(tG+gross);tF=R2(tF+fe);tN=R2(tN+net);
-    rows.push({m:m+1,period,year,open:o,int:i,ded:dd,prin:pr,ex,bullet:bu,gross,fe,net,close:cl});
+    rows.push({m:m+1,period,year,open:o,int:i,ded:dd,prin:pr,ex,bullet:bu,gross,fe,net,close:cl,ewf});
   }
+  const fm=Math.min(...c.parts.map(p=>p.fixedRateMonths).filter(x=>x>0),Infinity);
   return {alloc,target,rem,state,first:rows[0]||null,rows,totInt:tI,totPrin:tP,totBullet:tB,totGross:tG,totFiscal:tF,totNet:tN,
-    afterFixed: (()=>{const fm=Math.min(...c.parts.map(p=>p.fixedRateMonths).filter(x=>x>0),Infinity);return isFinite(fm)&&rows[fm]?rows[fm]:null;})()};
+    afterFixed: isFinite(fm)&&rows[fm]?rows[fm]:null, sch};
 }
 function weightedRate(parts){
   let w=0,t=0;
@@ -398,8 +475,8 @@ function toetsing(d, a, c){
   const basis = wr>0 ? 'Gewogen naar hoofdsom en looptijd van de leningdelen (min. 5% bij rentevast < 10 jaar)' : 'Toetsrente van het advies (geen leningdelen)';
   const start = a.closingDate || '2027-03-01';
   const dates = new Set([start]);
-  for(const l of d.liabilities) if(!l.repayBeforeMortgage && l.endDate && l.endDate>start) dates.add(l.endDate);
-  for(const i of d.incomes) if(i.endDate && i.endDate>start) dates.add(i.endDate);
+  for(const l of liabOfDossier(d)) if(!l.repayBeforeMortgage && l.endDate && l.endDate>start) dates.add(l.endDate);
+  for(const i of d.incomes){ if(i.kind!=='pensioen' && i.endDate && i.endDate>start) dates.add(i.endDate); if(i.kind==='pensioen' && i.startDate && i.startDate>start) dates.add(i.startDate); }
   for(const p of parts){ if(p.deductionMonths>0){const t=addMonths(start,p.deductionMonths-1).dueDate; if(t>start) dates.add(t);} const t=addMonths(start,p.termMonths-1).dueDate; if(t>start) dates.add(t); }
   const ds=[...dates].sort();
   const total=R2(sum(parts,p=>p.principal)), r=rate/1200, C = r>0?(1-(1+r)**-360)/r:360;
@@ -410,17 +487,57 @@ function toetsing(d, a, c){
     const ob1=obligations(d,dt,'box1',rate), ob3=obligations(d,dt,'box3',rate);
     const allow=Math.max(0,R2(q1/100*inc/12-ob1)), allow3=Math.max(0,R2(q3/100*inc/12-ob3));
     const assessed = total>0 ? annuity(total,r,360) : annuity(Math.max(0,a.requestedMortgage),r,360);
-    return {date:dt,next:ds[ix+1],reason:ix===0?'Ingangsdatum hypotheek':'Wijziging inkomen, verplichting of leningdeel',inc,aow,q1,q3,ob1,ob3,allow,assessed,
+    return {date:dt,reason:ix===0?'Ingangsdatum hypotheek':'Wijziging inkomen, verplichting of leningdeel',inc,aow,q1,q3,ob1,ob3,allow,assessed,
       headroom:R2(allow-assessed),max1:Math.round(allow*C)+bonus,max3:Math.round(allow3*C)};
   });
   const minAllow = res.length?Math.min(...res.map(x=>x.allow)):0;
-  const maxLtv = Math.round((a.marketValue||0) + (a.energySavingMeasures||0));
+  const maxLtv = Math.round((a.marketValueAfterRenovation||a.marketValue||0) + (a.energySavingMeasures||0));
   return {rate,basis,res,minAllow,bonus,maxIncome:res.length?Math.min(...res.map(x=>x.max1)):0,maxLtv};
+}
+function methodAvailability(a, d){
+  const f=funding(a), hasInc=toetsInkomen(d)>0, ok=hasInc && Math.abs(f.diff)<=0.01;
+  const reason = !hasInc ? 'Inventarisatie bevat nog geen toetsinkomen' : Math.abs(f.diff)>0.01 ? `Eigen middelen specificatie wijkt ${eur(Math.abs(f.diff))} af` : 'Beschikbaar';
+  return [['wettelijk_inventarisatie','Wettelijk — met inventarisatie',ok,reason],['wettelijk_leeg','Wettelijk — lege berekening',true,'Lege berekening met het financieringsdoel van het advies'],
+          ['draagplicht_inventarisatie','Draagplicht — met inventarisatie',ok,reason],['draagplicht_leeg','Draagplicht — lege berekening',true,'Lege berekening met het financieringsdoel van het advies']];
+}
+function generateParts(method, a, d){
+  const base={annualRatePct:4.2,fixedRateMonths:120,termMonths:360}, total=a.requestedMortgage, withInv=method.endsWith('inventarisatie');
+  const hist = withInv ? (d.housing.history||[]) : [];
+  if(method.startsWith('wettelijk')){
+    const out=[]; let carried=0;
+    for(const h of hist){ if(h.amount<=0) continue; carried=R2(carried+h.amount);
+      out.push(newPart({owner:h.owner,form:h.form,principal:R2(h.amount),annualRatePct:base.annualRatePct,subsequentAnnualRatePct:base.annualRatePct,fixedRateMonths:base.fixedRateMonths,termMonths:h.remainingTermMonths>0?h.remainingTermMonths:base.termMonths,fiscalRegime:h.fiscalRegime,deductionMonths:h.fiscalRegime==='none'?0:(h.remainingDeductionMonths||0),origin:'meegenomen'})); }
+    const rest=R2(total-carried);
+    if(rest>0) out.push(newPart({principal:rest,annualRatePct:base.annualRatePct,subsequentAnnualRatePct:base.annualRatePct,fiscalRegime:'new',deductionMonths:360}));
+    return out;
+  }
+  const ids=people().map(p=>p.id), share=R2(total/(ids.length||1));
+  let io=Math.max(0,R2(sum(hist.filter(h=>h.form==='interest_only'),h=>h.amount)));
+  const out=[];
+  for(const id of ids){ const t=Math.min(io,share); io=R2(io-t);
+    if(t>0) out.push(newPart({owner:id,form:'interest_only',principal:t,annualRatePct:base.annualRatePct,subsequentAnnualRatePct:base.annualRatePct,fiscalRegime:'none',deductionMonths:0,origin:'meegenomen'}));
+    const n=R2(share-t); if(n>0) out.push(newPart({owner:id,principal:n,annualRatePct:base.annualRatePct,subsequentAnnualRatePct:base.annualRatePct,fiscalRegime:'none',deductionMonths:0})); }
+  return out;
+}
+function workQueue(a){
+  const ap=app(a), off=ap?ap.offers:[], binding=off.find(o=>o.type==='binding');
+  return CHECKLIST.map(([k,l])=>{
+    let auto=null;
+    if(k==='rapport') auto=!!selComp(a);
+    if(k==='aanvraag') auto=a.applications.length>0;
+    if(k==='aanbod') auto=!!binding;
+    if(k==='getekend') auto=!!(binding&&binding.steps.processed);
+    if(k==='ontbindend') auto=!!(ap&&(ap.dissolving.status==='final'||ap.dissolving.status==='na'));
+    if(k==='garantie') auto=!!(ap&&(ap.bankGuarantee.status==='final'||ap.bankGuarantee.status==='na'));
+    if(k==='passeer') auto=!!(ap&&ap.notary.dateStatus==='final');
+    if(k==='overdracht') auto=!!(ap&&ap.handover==='accepted');
+    return {k,l,auto,done:!!a.checklist[k]||auto===true};
+  });
 }
 
 /* ================== PAD-BINDING ================== */
-function rootOf(seg){return seg==='adv'?adv():seg==='dos'?S.dossier:S;}
-function walk(path){const s=path.split('.');let o=rootOf(s[0]);for(let i=1;i<s.length-1;i++){const k=s[i];o=k[0]==='#'?o.find(x=>x.id===k.slice(1)):o[k];if(o==null)return [null,null];}return [o,s[s.length-1]];}
+function rootOf(seg){return seg==='adv'?adv():seg==='dos'?S.dossier:seg==='app'?app():seg==='tmp'?TMP:seg==='ui'?S.ui:S;}
+function walk(path){const s=path.split('.');let o=rootOf(s[0]);for(let i=1;i<s.length-1;i++){if(o==null)return [null,null];const k=s[i];o=k[0]==='#'?o.find(x=>x.id===k.slice(1)):o[k];}return [o,s[s.length-1]];}
 function getP(path){const [o,k]=walk(path);return o?o[k]:undefined;}
 function setP(path,v){const [o,k]=walk(path);if(o)o[k]=v;}
 function fmtIn(v,t){
@@ -440,138 +557,170 @@ function parseVal(el){
   if(t==='selnum') return Number(el.value);
   return el.value;
 }
+const fid = path => 'f_'+path.replace(/[^a-z0-9]/gi,'_');
 function I(path,t='text',o={}){
-  const v=getP(path), id='f_'+path.replace(/[^a-z0-9]/gi,'_');
-  const at=`data-p="${path}" data-t="${t}" id="${id}"${o.nullable?' data-null="1"':''}${o.dis?' disabled':''}`;
+  const v=getP(path);
+  const at=`data-p="${path}" data-t="${t}" id="${fid(path)}"${o.nullable?' data-null="1"':''}${o.dis?' disabled':''}${o.req&&!v?' class="req"':''}`;
   if(t==='select'||t==='selnum') return `<select ${at}>${o.options.map(([k,l])=>`<option value="${esc(k)}"${String(v)===String(k)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
   if(t==='area') return `<textarea ${at} rows="${o.rows||4}" placeholder="${esc(o.ph||'')}">${esc(v??'')}</textarea>`;
-  const pre=t==='money'?'<span class="pre">€</span>':'', post=t==='pct'?'<span class="post">%</span>':t==='years'?'<span class="post">jr</span>':'';
+  const pre=t==='money'?'<span class="pre">€</span>':'', post=t==='pct'?'<span class="post">%</span>':t==='years'?'<span class="post">jr</span>':o.post?`<span class="post">${o.post}</span>`:'';
   const typ=t==='date'?'date':t==='email'?'email':'text', im=['money','pct','num','years'].includes(t)?' inputmode="decimal"':'';
   return `<div class="inp${pre?' has-pre':''}${post?' has-post':''}">${pre}<input type="${typ}"${im} ${at} value="${esc(fmtIn(v,t))}"${o.ph?` placeholder="${esc(o.ph)}"`:''}>${post}</div>`;
 }
 function F(label,path,t='text',o={}){
-  if(t==='check') return `<label class="chk"><input type="checkbox" data-p="${path}" data-t="check" id="f_${path.replace(/[^a-z0-9]/gi,'_')}"${getP(path)?' checked':''}> ${esc(label)}</label>`;
-  return `<label class="fld ${o.cls||''}"><span class="lbl">${esc(label)}${o.hint?`<small>${esc(o.hint)}</small>`:''}</span>${I(path,t,o)}</label>`;
+  if(t==='check') return `<label class="chk"><input type="checkbox" data-p="${path}" data-t="check" id="${fid(path)}"${getP(path)?' checked':''}${o.dis?' disabled':''}> ${esc(label)}</label>`;
+  return `<label class="fld ${o.cls||''}"><span class="lbl">${esc(label)}${o.req?' <em class="star">*</em>':''}${o.hint?`<small>${esc(o.hint)}</small>`:''}</span>${I(path,t,o)}</label>`;
 }
 const SR=(l,v,c='')=>`<div class="sumrow ${c}"><span>${l}</span><span>${v}</span></div>`;
 const KPI=(l,v,s='',c='')=>`<div class="kpi ${c}"><span>${l}</span><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
 const flag = t => `<div class="flag"><b>AFM / compliance:</b> ${t}</div>`;
+const RO = (l,v) => `<div class="fld"><span class="lbl">${l}</span><div class="ro">${v}</div></div>`;
+const HR = '<hr class="sep">';
+const av = p => `<span class="av">${p.role==='primary'?'A':p.role==='partner'?'P':'K'}</span>`;
 
 /* ================== VIEWS ================== */
 const V = {};
 V.overzicht = () => {
-  const d=S.dossier, a=adv(), f=funding(a), h=d.housing, av=availableOwnFunds(d);
-  const inc=toetsInkomen(d), oblig=sum(d.liabilities.filter(l=>liabActive(l,a.closingDate)),liabMonthly), out=sum(d.liabilities,l=>l.currentBalance||0);
+  const d=S.dossier, a=adv(), h=d.housing, avf=availableOwnFunds(d), pr=d.profile;
+  const inc=toetsInkomen(d), oblig=sum(liabOfDossier(d).filter(l=>liabActive(l,a.closingDate)),liabMonthly), out=sum(liabOfDossier(d),l=>l.currentBalance||0);
   const hh=(d.hasPartner?2:1)+kidsHome(d).length;
   return `<h1>Themaoverzicht</h1><p class="sub">Samenvatting van de inventarisatie en de lopende adviezen in dit dossier.</p>
   <div class="kpis">
-    ${KPI('Huishouden',`${hh} pers.`,`${d.hasPartner?2:1} aanvrager${d.hasPartner?'s':''}`)}
+    ${KPI('Huishouden',`${hh} pers.`,`${d.hasPartner?2:1} aanvrager${d.hasPartner?'s':''}${d.kids.length?`, ${d.kids.length} kind${d.kids.length>1?'eren':''}`:''}`)}
     ${KPI('Inkomen (indicatie netto)',eur(inc>0?Math.round(inc/12*0.7852):0)+' p/m',`Toetsinkomen ${eur(inc)} p/j`)}
-    ${KPI('Vermogen',eur(av.total),`${eur(av.savings)} beschikbaar voor eigen inbreng`)}
+    ${KPI('Vermogen',eur(avf.total),`${eur(avf.savings)} beschikbaar voor eigen inbreng`)}
     ${KPI('Verplichtingen',eur(oblig)+' p/m',`Uitstaand ${eur(out)}`)}
     ${KPI('Woonsituatie',eur(housingCost(h))+' p/m',h.type==='huurwoning'?'Huurwoning':h.type==='koopwoning'?'Koopwoning':'Inwonend')}
   </div>
-  <div class="card"><h2>Hypotheekadviezen</h2><div class="tw"><table><thead><tr><th>Advies</th><th>Doel</th><th class="r">Hypotheek</th><th>Geselecteerde opzet</th><th></th></tr></thead><tbody>
-  ${S.advices.map(x=>{const sc=selComp(x);return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(OBJECTIVES.find(o=>o[0]===x.objective)?.[1])}</td><td class="r">${eur(x.requestedMortgage)}</td><td>${sc?esc(sc.name):'<span class="muted">Nog geen opzet geselecteerd</span>'}</td>
+  <div class="cols"><div class="card"><h2>Hypotheekadviezen</h2><div class="tw"><table><thead><tr><th>Advies</th><th>Doel</th><th class="r">Hypotheek</th><th>Geselecteerde opzet</th><th></th></tr></thead><tbody>
+  ${S.advices.map(x=>{const sc=selComp(x);return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(lbl(OBJECTIVES,x.objective))}</td><td class="r">${eur(x.requestedMortgage)}</td><td>${sc?esc(sc.name):'<span class="muted">Nog geen opzet geselecteerd</span>'}</td>
     <td style="white-space:nowrap"><button class="btn sm nv" data-act="openAdvice" data-arg="${x.id}">Openen</button> <button class="btn sm" data-act="copyAdvice" data-arg="${x.id}">Kopiëren</button>${S.advices.length>1?` <button class="btn sm ghost" data-act="delAdvice" data-arg="${x.id}">Verwijderen</button>`:''}</td></tr>`;}).join('')}
   </tbody></table></div><div class="row-actions"><button class="btn pri" data-act="addAdvice">+ Nieuw advies</button></div></div>
-  <div class="card"><h2>Notities</h2>${I('dos.notes','area',{rows:3,ph:'Dossiernotities…'})}</div>`;
+  <div class="card hl"><h2>Klantprofiel</h2>
+    <div class="sumrow"><span>Status</span><span>${pr.status==='started'?'<span class="badge ok">Gestart</span>':'<span class="badge warn">Niet aangemaakt</span>'}</span></div>
+    ${pr.status==='started'?SR('Gestart op',dNL(pr.startedAt))+SR('Uitnodiging geldig tot',dNL(pr.validUntil)):''}
+    <div class="grid" style="margin-top:10px">${F('Doel klantprofiel','dos.profile.goal','select',{options:[['aankoop','Aankoop woning'],['aanpassen','De hypotheek aanpassen']],dis:pr.status==='started'})}
+    <div class="fld"><span class="lbl">Pensioenstatus per aanvrager</span>${people().map(p=>F(`${pname(p)} is (bijna) met pensioen`,`dos.profile.pension.${p.id}`,'check',{dis:pr.status==='started'})).join('')}</div></div>
+    <div class="row-actions">${pr.status==='started'?'<button class="btn sm" data-act="profileReset">Terugzetten naar niet aangemaakt</button>':'<button class="btn sm pri" data-act="profileStart">Profiel starten</button>'}</div>
+    <p class="muted small">De klantvragenlijst (risicobereidheid, kennis &amp; ervaring) wordt in het origineel via een externe consumentenlink ingevuld; die koppeling zit niet in deze standalone versie.</p></div></div>`;
 };
 V.klant = () => {
-  const d=S.dossier;
-  const pf = (p,i) => `<div class="card"><div class="person" style="margin-top:0"><span class="av">${i?'P':'A'}</span><b>${i?'Partner':'Aanvrager'}</b></div>
-    <div class="grid g4">${F('Voornaam',`dos.people.#${p.id}.firstName`)}${F('Tussenvoegsel',`dos.people.#${p.id}.prefix`)}${F('Achternaam',`dos.people.#${p.id}.lastName`)}${F('Geboortedatum',`dos.people.#${p.id}.birthDate`,'date')}
-    ${F('E-mailadres',`dos.people.#${p.id}.email`,'email')}${F('Telefoon',`dos.people.#${p.id}.phone`)}${F('Straat en huisnummer',`dos.people.#${p.id}.address`)}${F('Postcode',`dos.people.#${p.id}.zip`)}${F('Plaats',`dos.people.#${p.id}.city`)}
-    <div class="fld"><span class="lbl">Leeftijd op passeerdatum</span><div style="padding:7px 0">${ageAt(p.birthDate,adv().closingDate)??'—'} jaar</div></div></div></div>`;
-  return `<h1>Klantgegevens</h1><p class="sub">Personalia van aanvrager(s) en samenstelling huishouden.</p>
-  <div class="card"><div class="grid g3">${F('Met partner / medeaanvrager','dos.hasPartner','check')}<div class="fld"><span class="lbl">Huishouden</span><div style="padding:7px 0">${(d.hasPartner?2:1)+kidsHome(d).length} personen, waarvan ${kidsHome(d).length} thuiswonend${kidsHome(d).length===1?' kind':'e kinderen'}</div></div><div class="fld"><span class="lbl">Dossiernummer</span><div style="padding:7px 0"><span class="pill">${esc(d.id)}</span></div></div></div></div>
-  ${pf(d.people[0],0)}${d.hasPartner?pf(d.people[1],1):''}
-  <div class="card"><div class="person" style="margin-top:0"><span class="av">K</span><b>Kinderen</b><span class="muted">— ${d.kids.length}</span></div>
-  ${d.kids.length?d.kids.map((k,ix)=>{const b=`dos.kids.#${k.id}.`,ag=ageAt(k.birthDate,adv().closingDate);return `<div class="item"><div class="item-h"><b>Kind ${ix+1}${kname(k)?' — '+esc(kname(k)):''}</b><span>${ag!==null?`<span class="badge nv">${ag} jaar op passeerdatum</span> `:''}<button class="btn sm ghost" data-act="del" data-arg="kids|${k.id}">Verwijderen</button></span></div>
-    <div class="grid g4">${F('Voornaam',b+'firstName')}${F('Achternaam',b+'lastName')}${F('Geboortedatum',b+'birthDate','date')}<div class="fld" style="justify-content:end;gap:6px">${F('Thuiswonend',b+'livingAtHome','check')}${F('Co-ouderschap',b+'coParenting','check')}</div></div></div>`;}).join(''):'<p class="muted">Geen kinderen vastgelegd.</p>'}
-  <div class="row-actions"><button class="btn sm" data-act="addKid">+ Kind</button></div></div>`;
+  const d=S.dossier, members=[...people(),...d.kids.map(k=>Object.assign({role:'kid'},k))];
+  let tab=S.ui.personTab; if(!members.find(m=>m.id===tab)) tab=S.ui.personTab='primary';
+  const m=members.find(x=>x.id===tab), isKid=m.role==='kid', b=isKid?`dos.kids.#${m.id}.`:`dos.people.#${m.id}.`;
+  const ag=ageAt(m.birthDate,today());
+  const genders=[['','—'],['man','Man'],['vrouw','Vrouw']];
+  const body = isKid
+    ? `<div class="grid g4">${F('Voornaam',b+'firstName',undefined,{req:true})}${F('Tussenvoegsel',b+'prefix')}${F('Achternaam',b+'lastName',undefined,{req:true})}${F('Geboortedatum',b+'birthDate','date',{req:true})}${F('Geslacht (optioneel)',b+'gender','select',{options:genders})}<div class="fld" style="justify-content:end;gap:6px">${F('Thuiswonend',b+'livingAtHome','check')}${F('Co-ouderschap',b+'coParenting','check')}</div></div>
+       <div class="row-actions"><button class="btn sm ghost" data-act="delKid" data-arg="${m.id}">Kind verwijderen</button></div>`
+    : `<div class="grid g4">${F('Voornaam',b+'firstName',undefined,{req:true})}${F('Tussenvoegsel',b+'prefix')}${F('Achternaam',b+'lastName',undefined,{req:true})}${F('Geboortedatum',b+'birthDate','date',{req:true})}${F('Geslacht (optioneel)',b+'gender','select',{options:genders})}
+       ${F('E-mailadres',b+'email','email')}${F('Telefoon',b+'phone')}${F('Straat en huisnummer',b+'address')}${F('Postcode',b+'zip')}${F('Plaats',b+'city')}${RO('Leeftijd op passeerdatum',(ageAt(m.birthDate,adv().closingDate)??'—')+' jaar')}</div>`;
+  return `<h1>Klantgegevens</h1><p class="sub">Personalia van aanvrager(s), partner en kinderen.</p>
+  <div class="card"><div class="grid g3">${F('Met partner / medeaanvrager','dos.hasPartner','check')}${RO('Huishouden',`${(d.hasPartner?2:1)+kidsHome(d).length} personen, waarvan ${kidsHome(d).length} thuiswonend${kidsHome(d).length===1?' kind':'e kinderen'}`)}${RO('Dossiernummer',`<span class="pill">${esc(d.id)}</span> <span class="muted small">feitenrevisie ${d.factRevision}</span>`)}</div></div>
+  <div class="tabs">${members.map(x=>`<button class="tab ${x.id===tab?'on':''}" data-act="personTab" data-arg="${x.id}">${x.role==='primary'?'Aanvrager':x.role==='partner'?'Partner':'Kind'}: ${esc(pname(x))}${ageAt(x.birthDate,today())!==null?` (${ageAt(x.birthDate,today())} jr)`:''}</button>`).join('')}<button class="tab" data-act="addKid">+ Kind</button></div>
+  <div class="card"><div class="person" style="margin-top:0">${av(m)}<b>${esc(pname(m))}</b>${ag!==null?`<span class="muted">— ${ag} jaar</span>`:''}</div>${body}</div>`;
 };
 V.inkomen = () => {
   const d=S.dossier;
   const block = p => {
     const list=d.incomes.filter(i=>i.personId===p.id);
-    return `<div class="person"><span class="av">${p.role==='primary'?'A':'P'}</span><b>${esc(pname(p))}</b><span class="muted">— toetsinkomen ${eur(toetsInkomen(d,null,p.id))} p/j</span></div>
+    return `<div class="person">${av(p)}<b>${esc(pname(p))}</b><span class="muted">— toetsinkomen ${eur(toetsInkomen(d,undefined,p.id))} p/j</span></div>
     ${list.length?list.map(i=>incomeItem(i)).join(''):'<p class="muted">Nog geen inkomensbronnen vastgelegd voor deze persoon.</p>'}
     <div class="row-actions">${Object.entries(INCOME_KINDS).map(([k,l])=>`<button class="btn sm" data-act="addIncome" data-arg="${p.id}|${k}">+ ${l}</button>`).join('')}</div>`;
   };
-  return `<h1>Inkomen</h1><p class="sub">Inkomensbronnen per persoon. Het toetsinkomen is de som van de meetellende jaarinkomens.</p>
-  <div class="kpis">${KPI('Totaal toetsinkomen',eur(toetsInkomen(d))+' p/j','Basis voor de woonquote','acc')}${people().map(p=>KPI(esc(pname(p)),eur(toetsInkomen(d,null,p.id))+' p/j')).join('')}</div>
-  <div class="card">${people().map(block).join('<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">')}</div>`;
+  return `<h1>Inkomen</h1><p class="sub">Inkomensbronnen per persoon. Toetsinkomen per passeerdatum ${dNL(adv().closingDate)}; pensioen telt mee vanaf de ingangsdatum.</p>
+  <div class="kpis">${KPI('Gezamenlijk toetsinkomen (GHF)',eur(toetsInkomen(d))+' p/j','Basis voor de woonquote','acc')}${people().map(p=>KPI(esc(pname(p)),eur(toetsInkomen(d,undefined,p.id))+' p/j')).join('')}</div>
+  <div class="card">${people().map(block).join(HR)}</div>`;
 };
 function incomeItem(i){
-  const b=`dos.incomes.#${i.id}.`; let fields='';
-  if(i.kind==='loon') fields=`${F('Naam werkgever',b+'employer')}${F('In dienst sinds',b+'startDate','date')}${F('Periode',b+'period','select',{options:[['maand','Maand'],['4weken','4 weken'],['jaar','Jaar']]})}${F('Bruto salaris',b+'grossSalary','money')}${F('Vakantietoeslag',b+'holidayAllowancePct','pct')}${F('Meetellen',b+'inclusionPct','pct')}${F('Einddatum (optioneel)',b+'endDate','date')}`;
-  else if(i.kind==='onderneming') fields=`${F('Naam onderneming',b+'employer')}${F('Methode',b+'method','select',{options:[['drie_jaar','Gemiddelde 3 jaar'],['inkomensverklaring','Inkomensverklaring']]})}${i.method==='inkomensverklaring'?F('Bedrag inkomensverklaring',b+'declarationAmount','money'):F('Winst laatste jaar',b+'year1Amount','money')+F('Winst jaar −1',b+'year2Amount','money')+F('Winst jaar −2',b+'year3Amount','money')}${F('Meetellen',b+'inclusionPct','pct')}`;
-  else fields=`${F('Omschrijving',b+'employer')}${F('Bruto jaarbedrag',b+'grossAnnual','money')}${i.kind==='uitkering'?F('Vakantietoeslag',b+'holidayAllowancePct','pct'):''}${F('Meetellen',b+'inclusionPct','pct')}${F('Einddatum',b+'endDate','date')}`;
-  return `<div class="item"><div class="item-h"><b>${INCOME_KINDS[i.kind]}${i.employer?' — '+esc(i.employer):''}</b><span><span class="badge nv">${eur(incomeToets(i))} p/j</span> <button class="btn sm ghost" data-act="del" data-arg="incomes|${i.id}">Verwijderen</button></span></div><div class="grid g4">${fields}</div></div>`;
+  const b=`dos.incomes.#${i.id}.`; let fields='', warn='';
+  const y=new Date().getFullYear();
+  if(i.kind==='loon'){ fields=`${F('Naam werkgever',b+'employer')}${F('In dienst sinds',b+'startDate','date',{req:true})}${F('Periode',b+'period','select',{options:[['maand','Maand'],['4weken','4 weken'],['jaar','Jaar']]})}${F('Bruto salaris',b+'grossSalary','money')}${F('Vakantietoeslag',b+'holidayAllowancePct','pct')}${F('Meetellen',b+'inclusionPct','pct')}${F('Einddatum (optioneel)',b+'endDate','date')}`; if(!i.startDate) warn='<div class="note warn">"In dienst sinds" is verplicht.</div>'; }
+  else if(i.kind==='onderneming') fields=`${F('Bedrijfsnaam',b+'employer')}${F('Rechtsvorm',b+'legalForm','select',{options:[['','—'],...LEGAL_FORMS.map(x=>[x,x])]})}${F('KvK-nummer',b+'kvk')}${F('Methode',b+'method','select',{options:[['drie_jaar','3 jaar IB-aangifte'],['inkomensverklaring','Inkomensverklaring']]})}${i.method==='inkomensverklaring'?F('Vastgesteld inkomen',b+'declarationAmount','money'):F(`Winst ${y}`,b+'year1Amount','money')+F(`Winst ${y-1}`,b+'year2Amount','money')+F(`Winst ${y-2}`,b+'year3Amount','money')}${F('Meetellen',b+'inclusionPct','pct')}`;
+  else if(i.kind==='uitkering') fields=`${F('Type uitkering',b+'benefitType','select',{options:BENEFIT_TYPES.map(x=>[x,x])})}${F('Bruto jaarbedrag',b+'grossAnnual','money',{hint:'excl. 8% vakantietoeslag'})}${F('Einddatum',b+'endDate','date')}${F('Meetellen',b+'inclusionPct','pct')}`;
+  else if(i.kind==='pensioen') fields=`${F('Regeling',b+'branch','select',{options:[['werkgever','Via werkgever'],['prive','Privéregeling']]})}${F('Uitvoerder',b+'provider')}${F('Polisnummer / kenmerk',b+'policyRef')}${F('Opgebouwd jaarbedrag',b+'accruedAnnual','money')}${F('Te bereiken jaarbedrag',b+'projectedAnnual','money')}${F('Ingangsdatum uitkering',b+'startDate','date',{req:true})}${F('Meetellen',b+'inclusionPct','pct')}`;
+  else fields=`${F('Bron',b+'source','select',{options:OTHER_SOURCES.map(x=>[x,x])})}${F('Omschrijving',b+'employer')}${F('Bruto jaarbedrag',b+'grossAnnual','money')}${F('Einddatum',b+'endDate','date')}${F('Meetellen',b+'inclusionPct','pct')}`;
+  const title = i.kind==='uitkering'?`Uitkering — ${i.benefitType||''}`:i.kind==='pensioen'?`Toekomstig pensioen${i.provider?' — '+esc(i.provider):''}${i.startDate?' · vanaf '+dNL(i.startDate):''}`:`${INCOME_KINDS[i.kind]}${i.employer?' — '+esc(i.employer):''}`;
+  return `<div class="item"><div class="item-h"><b>${title}</b><span><span class="badge nv">${eur(incomeToets(i))} p/j</span> <button class="btn sm ghost" data-act="del" data-arg="incomes|${i.id}">Verwijderen</button></span></div><div class="grid g4">${fields}</div>${warn}</div>`;
 }
 V.vermogen = () => {
-  const d=S.dossier, av=availableOwnFunds(d);
-  const block=p=>{const list=d.assets.filter(x=>x.personId===p.id);
-    return `<div class="person"><span class="av">${p.role==='primary'?'A':'P'}</span><b>${esc(pname(p))}</b><span class="muted">— ${eur(sum(list,x=>x.balance))}</span></div>
-    ${list.length?`<div class="tw"><table><thead><tr><th>Categorie</th><th>Instelling</th><th>Omschrijving</th><th class="r">Inleg p/m</th><th class="r">Actueel saldo</th><th></th></tr></thead><tbody>
-    ${list.map(x=>{const b=`dos.assets.#${x.id}.`;return `<tr><td>${I(b+'category','select',{options:Object.entries(ASSET_CATS)})}</td><td>${I(b+'institution')}</td><td>${I(b+'description')}</td><td>${I(b+'monthlyDeposit','money')}</td><td>${I(b+'balance','money')}</td><td><button class="btn sm ghost" data-act="del" data-arg="assets|${x.id}">✕</button></td></tr>`;}).join('')}
-    </tbody></table></div>`:'<p class="muted">Geen vermogen vastgelegd voor deze persoon.</p>'}
-    <div class="grid g3" style="margin-top:10px">${F('Vermogen dat meetelt voor toetsing',`dos.assetSettings.${p.id}.wealthForBorrowingCapacity`,'money')}${F('Reserve voor onvoorziene kosten',`dos.assetSettings.${p.id}.unforeseenReserve`,'money')}</div>
-    <div class="row-actions"><button class="btn sm" data-act="addAsset" data-arg="${p.id}">+ Vermogensbestanddeel</button></div>`;};
+  const d=S.dossier, avf=availableOwnFunds(d);
+  const block=p=>{const list=d.assets.filter(x=>x.personId===p.id), pf=personFunds(d,p.id);
+    const sub={}; for(const x of list) sub[x.category]=R2((sub[x.category]||0)+x.balance);
+    return `<div class="person">${av(p)}<b>${esc(pname(p))}</b><span class="muted">— ${eur(pf.total)}</span></div>
+    <div class="cols"><div>${list.length?`<div class="tw"><table><thead><tr><th>Categorie</th><th>Bank / instelling</th><th>Omschrijving</th><th class="r">Gem. inleg p/m</th><th class="r">Actueel saldo</th><th>Saldo peildatum</th><th></th></tr></thead><tbody>
+    ${list.map(x=>{const b=`dos.assets.#${x.id}.`;return `<tr><td style="min-width:150px">${I(b+'category','select',{options:Object.entries(ASSET_CATS)})}</td><td>${I(b+'institution','text',{ph:ASSET_LBL[x.category]})}</td><td>${I(b+'description')}</td><td style="min-width:110px">${x.category==='overige'?'—':I(b+'monthlyDeposit','money')}</td><td style="min-width:120px">${I(b+'balance','money')}</td><td>${I(b+'balanceDate','date')}</td><td><button class="btn sm ghost" data-act="del" data-arg="assets|${x.id}">✕</button></td></tr>`;}).join('')}
+    </tbody></table></div><h3>Subtotaal per categorie</h3>${Object.entries(sub).map(([k,v])=>SR(ASSET_CATS[k],eur(v))).join('')}${SR('Totaal vermogen',eur(pf.total),'t')}`:'<p class="muted">Geen vermogen vastgelegd voor deze persoon.</p>'}
+    <div class="row-actions"><button class="btn sm" data-act="addAsset" data-arg="${p.id}">+ Vermogensbestanddeel</button></div></div>
+    <div class="card hl" style="margin:0"><h2>Beschikbaarheid voor ${esc(pname(p))}</h2>${SR('Totaal vermogen',eur(pf.total))}${SR('Reserve onvoorzien',eur(pf.reserve))}${SR('Beschikbaar voor eigen inbreng',eur(pf.savings),'t')}
+    <div class="grid" style="margin-top:10px">${F('Vermogen dat meetelt voor toetsing',`dos.assetSettings.${p.id}.wealthForBorrowingCapacity`,'money')}${F('Reserve voor onvoorziene kosten',`dos.assetSettings.${p.id}.unforeseenReserve`,'money')}</div></div></div>`;};
   return `<h1>Vermogen</h1><p class="sub">Spaargeld, beleggingen en overige bezittingen. Spaarloon telt niet mee voor eigen inbreng.</p>
-  <div class="kpis">${KPI('Totaal vermogen',eur(av.total))}${KPI('Reserve onvoorzien',eur(av.reserve))}${KPI('Beschikbaar voor eigen inbreng',eur(av.savings),'','acc')}${KPI('Eigenwoningreserve / overwaarde',eur(av.ewr))}</div>
-  <div class="card">${people().map(block).join('<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">')}</div>`;
+  <div class="kpis">${KPI('Totaal vermogen',eur(avf.total))}${KPI('Reserve onvoorzien',eur(avf.reserve))}${KPI('Beschikbaar voor eigen inbreng',eur(avf.savings),'','acc')}${KPI('Eigenwoningreserve / overwaarde',eur(avf.ewr))}</div>
+  <div class="card">${people().map(block).join(HR)}</div>`;
 };
 V.verplichtingen = () => {
-  const d=S.dossier, a=adv(), date=a.closingDate;
-  const list=d.liabilities.filter(l=>d.hasPartner||l.personId==='primary');
+  const d=S.dossier, a=adv(), date=a.closingDate, list=liabOfDossier(d), st=settlements(d);
   const item=l=>{const b=`dos.liabilities.#${l.id}.`, c=l.category; let f='';
-    if(c==='roodstand'||c==='doorlopend_krediet') f=F('Kredietlimiet',b+'creditLimit','money');
-    else if(c==='alimentatie_ex_partner') f=F('Maandbedrag',b+'monthlyPayment','money')+F('Jaarbedrag (indien geen maandbedrag)',b+'annualAmount','money');
-    else if(isStudy(l)) f=F('Maandbedrag (indien bekend)',b+'monthlyPayment','money')+F('Rentepercentage',b+'interestPct','pct')+F('Resterende looptijd (mnd)',b+'termMonths','num');
-    else f=F('Maandbedrag',b+'monthlyPayment','money')+F('Rentepercentage',b+'interestPct','pct');
-    return `<div class="item"><div class="item-h"><b>${LIAB_CATS[c]}${l.description?' — '+esc(l.description):''}</b><span><span class="badge ${liabActive(l,date)?'warn':'ok'}">Toetslast ${eur(liabActive(l,date)?liabMonthly(l):0,2)} p/m</span> <button class="btn sm ghost" data-act="del" data-arg="liabilities|${l.id}">Verwijderen</button></span></div>
-    <div class="grid g4">${F('Persoon',b+'personId','select',{options:people().map(p=>[p.id,pname(p)])})}${F('Categorie',b+'category','select',{options:Object.entries(LIAB_CATS)})}${F('Omschrijving',b+'description')}${F('Uitstaand saldo',b+'currentBalance','money')}${f}${F('Einddatum',b+'endDate','date')}<div class="fld" style="justify-content:end">${F('Aflossen vóór passeren hypotheek',b+'repayBeforeMortgage','check')}</div></div></div>`;};
+    if(c==='roodstand'||c==='doorlopend_krediet') f=F('Kredietlimiet',b+'creditLimit','money')+F(c==='roodstand'?'Actuele roodstand':'Actueel opgenomen',b+'currentBalance','money');
+    else if(c==='alimentatie_ex_partner') f=F('Maandbedrag',b+'monthlyPayment','money')+F('Jaarbedrag alimentatie — geen maandbedrag',b+'annualAmount','money');
+    else if(isStudy(l)) f=F('Oorspronkelijke schuld',b+'originalPrincipal','money')+F('Uitstaand saldo',b+'currentBalance','money')+F('Maandbedrag (indien bekend)',b+'monthlyPayment','money')+F('Rentepercentage',b+'interestPct','pct')+F('Resterende looptijd (mnd)',b+'termMonths','num');
+    else f=F('Hoofdsom',b+'originalPrincipal','money')+F('Uitstaand saldo',b+'currentBalance','money')+F('Maandbedrag',b+'monthlyPayment','money')+F('Rentepercentage',b+'interestPct','pct');
+    return `<div class="item"><div class="item-h"><b>${LIAB_CATS[c]}${l.provider?' — '+esc(l.provider):''}</b><span><span class="badge ${liabActive(l,date)?'warn':'ok'}">Berekende toetslast ${eur(liabActive(l,date)?liabMonthly(l):0,2)} p/m</span> <button class="btn sm ghost" data-act="del" data-arg="liabilities|${l.id}">Verwijderen</button></span></div>
+    <div class="grid g4">${F('Persoon',b+'personId','select',{options:personOpts()})}${F('Categorie',b+'category','select',{options:Object.entries(LIAB_CATS)})}${F('Maatschappij',b+'provider')}${F('Omschrijving',b+'description')}${f}${F('Startdatum',b+'startDate','date')}${F('Einddatum',b+'endDate','date')}${F('Box-type',b+'boxType','select',{options:[['','Niet gespecificeerd'],['box1','Box 1'],['box3','Box 3']]})}<div class="fld" style="justify-content:end">${F('Aflossen vóór passeren hypotheek',b+'repayBeforeMortgage','check')}</div>
+    ${l.repayBeforeMortgage?F('Effectieve datum aflossing',b+'settlementDate','date')+F('Financieringsbron van de aflossing',b+'settlementSource','text',{ph:'bijv. spaargeld, overwaarde'}):''}</div></div>`;};
   const byCat={}; for(const l of list) if(liabActive(l,date)) byCat[l.category]=R2((byCat[l.category]||0)+liabMonthly(l));
-  return `<h1>Verplichtingen</h1><p class="sub">Lopende kredieten en verplichtingen. Toetslast per peildatum ${dNL(date)} (passeerdatum).</p>
+  return `<h1>Verplichtingen</h1><p class="sub">Lopende kredieten en verplichtingen. Toetslast op peildatum ${dNL(date)} (passeerdatum).</p>
+  ${st.length?`<div class="note warn">Voor de nieuwe hypotheek moet ${eur(sum(st,x=>x.amount))} worden afgelost: ${st.map(x=>`${esc(LIAB_CATS[x.l.category])} ${eur(x.amount)}${x.date?' per '+dNL(x.date):''}${x.source?' uit '+esc(x.source):''}`).join('; ')}.</div>`:''}
   <div class="cols"><div class="card">${list.length?list.map(item).join(''):'<p class="muted">Geen verplichtingen vastgelegd.</p>'}
     <div class="row-actions"><button class="btn pri sm" data-act="addLiab">+ Verplichting</button></div></div>
-  <div class="card hl"><h2>Toetslast per maand — per type</h2>${Object.keys(byCat).length?Object.entries(byCat).map(([k,v])=>SR(LIAB_CATS[k],eur(v,2))).join(''):'<p class="muted">Geen toetslast op deze peildatum.</p>'}
+  <div><div class="card hl"><h2>Toetslast per maand — per type</h2>${Object.keys(byCat).length?Object.entries(byCat).map(([k,v])=>SR(LIAB_CATS[k],eur(v,2))).join(''):'<p class="muted">Geen toetslast op deze peildatum.</p>'}
   ${SR('Totale toetslast',eur(sum(Object.values(byCat)),2),'t')}
-  <p class="muted" style="font-size:12px;margin-top:10px">Doorlopend krediet/roodstand: 2% van de limiet. Studieschuld: maandlast × weegfactor afhankelijk van toetsrente (zie Maximale hypotheek). Leningen die vóór passeren worden afgelost tellen niet mee.</p></div></div>`;
+  <p class="muted small">Doorlopend krediet/roodstand: 2% van de limiet. Studieschuld: maandlast × weegfactor afhankelijk van toetsrente. Leningen die vóór passeren worden afgelost tellen niet mee.</p></div>
+  <div class="card"><h2>Totale lasten</h2><div class="tw"><table><thead><tr><th>Verplichting</th><th class="r">Uitstaand</th><th class="r">Actueel p/m</th></tr></thead><tbody>
+  ${list.map(l=>`<tr><td>${esc(LIAB_CATS[l.category])}${l.repayBeforeMortgage?' <span class="badge ok">wordt afgelost</span>':''}</td><td class="r">${eur(l.currentBalance||0)}</td><td class="r">${l.category==='alimentatie_ex_partner'?`${eur(liabMonthly(l),2)}<br><span class="muted small">${eur(liabMonthly(l)*12)} p/j</span>`:eur(liabMonthly(l),2)}</td></tr>`).join('')}
+  <tr class="tot"><td>Totaal</td><td class="r">${eur(sum(list,l=>l.currentBalance||0))}</td><td class="r">${eur(sum(list,liabMonthly),2)}</td></tr></tbody></table></div></div></div></div>`;
 };
 V.woonsituatie = () => {
-  const h=S.dossier.housing, s=surplus(h);
+  const d=S.dossier, h=d.housing, s=surplus(h);
   let body='';
   if(h.type==='huurwoning') body=`<div class="grid g3">${F('Kale huur p/m','dos.housing.baseRent','money')}${F('Servicekosten p/m','dos.housing.serviceCosts','money')}${F('Overige woonlasten p/m','dos.housing.otherCosts','money')}</div>`;
-  else if(h.type==='koopwoning') body=`<div class="grid g4">${F('Marktwaarde','dos.housing.marketValue','money')}${F('Status woning','dos.housing.status','select',{options:[['blijven','Blijven wonen'],['verkopen','Verkopen'],['verkocht','Verkocht']]})}${h.status==='verkocht'?F('Verkoopprijs','dos.housing.sellingPrice','money'):''}${F('Verkoopkosten','dos.housing.sellingCosts','money')}${S.dossier.hasPartner?F('Eigendomsaandeel aanvrager','dos.housing.primaryOwnershipPct','pct'):''}</div>
-    <h3>Bestaande leningdelen</h3>${h.existingParts.length?`<div class="tw"><table><thead><tr><th>Leningdeel</th><th class="r">Restschuld</th><th class="r">Rente</th><th class="r">Rente p/m</th><th></th></tr></thead><tbody>${h.existingParts.map((p,ix)=>`<tr><td>Deel ${ix+1}</td><td>${I(`dos.housing.existingParts.#${p.id}.outstandingBalance`,'money')}</td><td>${I(`dos.housing.existingParts.#${p.id}.annualRatePct`,'pct')}</td><td class="r">${eur(p.outstandingBalance*p.annualRatePct/1200,2)}</td><td><button class="btn sm ghost" data-act="delExisting" data-arg="${p.id}">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Geen bestaande leningdelen.</p>'}
+  else if(h.type==='koopwoning') body=`<div class="grid g4">${F('Type woning','dos.housing.propertyType','select',{options:[['','—'],['eengezinswoning','Eengezinswoning'],['appartement','Appartement'],['vrijstaand','Vrijstaande woning'],['twee_onder_een_kap','2-onder-1-kap'],['overig','Overig']]})}${F('Marktwaarde','dos.housing.marketValue','money')}${F('WOZ-waarde','dos.housing.wozValue','money')}${F('Erfpachtcanon p/j','dos.housing.leaseholdCanon','money')}
+    ${F('Status woning','dos.housing.status','select',{options:[['blijven','Blijven wonen'],['verkopen','Verkopen'],['verkocht','Verkocht']]})}${h.status==='verkocht'?F('Verkoopprijs','dos.housing.sellingPrice','money'):''}${h.status!=='blijven'?F('Datum levering / verkoop','dos.housing.disposalDate','date'):''}${F('Verkoopkosten','dos.housing.sellingCosts','money')}${F('Bestaande hypothecaire inschrijving','dos.housing.existingMortgageRegistration','money')}${d.hasPartner?F('Eigendomsaandeel aanvrager','dos.housing.primaryOwnershipPct','pct'):''}</div>
+    <h3>Bestaande leningdelen</h3>${h.existingParts.length?`<div class="tw"><table><thead><tr><th>Eigenaar</th><th>Aflosvorm</th><th class="r">Restschuld</th><th class="r">Rente</th><th>Fiscaal</th><th class="r">Rente p/m</th><th></th></tr></thead><tbody>${h.existingParts.map(p=>{const b=`dos.housing.existingParts.#${p.id}.`;return `<tr><td>${I(b+'owner','select',{options:ownerOpts()})}</td><td>${I(b+'form','select',{options:FORMS})}</td><td>${I(b+'outstandingBalance','money')}</td><td style="width:100px">${I(b+'annualRatePct','pct')}</td><td>${I(b+'fiscalRegime','select',{options:FISCAL})}</td><td class="r">${eur(p.outstandingBalance*p.annualRatePct/1200,2)}</td><td><button class="btn sm ghost" data-act="delExisting" data-arg="${p.id}">✕</button></td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Geen bestaande leningdelen.</p>'}
     <div class="row-actions"><button class="btn sm" data-act="addExisting">+ Leningdeel</button></div>`;
-  return `<h1>Woonsituatie</h1><p class="sub">Huidige huisvesting en eventuele eigenwoningreserve (EWR).</p>
-  <div class="cols"><div class="card">${F('Huidige woonvorm','dos.housing.type','select',{options:[['huurwoning','Huurwoning'],['koopwoning','Koopwoning'],['inwonend','Inwonend']]})}<div style="margin-top:14px">${body}</div></div>
-  <div class="card hl"><h2>Samenvatting</h2>${SR('Huidige woonlast',eur(housingCost(h),2)+' p/m')}${h.type==='koopwoning'?SR('Overwaarde',eur(s.total))+SR('waarvan aanvrager',eur(s.primary))+(S.dossier.hasPartner?SR('waarvan partner',eur(s.partner)):'')+`<p class="muted" style="font-size:12px">${s.basis}</p>`:''}
+  return `<h1>Woonsituatie</h1><p class="sub">Huidige huisvesting, eigenwoningverleden en eventuele eigenwoningreserve (EWR).</p>
+  <div class="cols"><div><div class="card"><div class="grid g3">${F('Huidige woonvorm','dos.housing.type','select',{options:[['huurwoning','Huurwoning'],['koopwoning','Koopwoning'],['inwonend','Inwonend']]})}${d.hasPartner?`<div class="fld" style="justify-content:end">${F('Aanvragers wonen samen','dos.housing.livesTogether','check')}</div>`:''}</div><div style="margin-top:14px">${body}</div></div>
+  <div class="card"><h2>Eigenwoningverleden</h2><p class="muted small">Eerdere eigenwoningschuld met renteaftrek (overgangsrecht / resterende aftrekduur). Wordt gebruikt bij "Wettelijk — met inventarisatie".</p>
+  ${h.history.length?`<div class="tw"><table><thead><tr><th>Eigenaar</th><th class="r">Bedrag</th><th>Aflosvorm</th><th>Fiscaal recht</th><th class="r">Aftrek resterend (mnd)</th><th class="r">Looptijd resterend (mnd)</th><th></th></tr></thead><tbody>${h.history.map(x=>{const b=`dos.housing.history.#${x.id}.`;return `<tr><td>${I(b+'owner','select',{options:ownerOpts()})}</td><td style="min-width:120px">${I(b+'amount','money')}</td><td>${I(b+'form','select',{options:FORMS})}</td><td>${I(b+'fiscalRegime','select',{options:FISCAL})}</td><td style="width:110px">${I(b+'remainingDeductionMonths','num')}</td><td style="width:110px">${I(b+'remainingTermMonths','num')}</td><td><button class="btn sm ghost" data-act="delHistory" data-arg="${x.id}">✕</button></td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Geen eigenwoningverleden vastgelegd.</p>'}
+  <div class="row-actions"><button class="btn sm" data-act="addHistory">+ Eigenwoningschuld</button></div></div></div>
+  <div class="card hl"><h2>Samenvatting</h2>${SR('Huidige woonlast',eur(housingCost(h),2)+' p/m')}${h.type==='koopwoning'?SR('Overwaarde',eur(s.total))+SR('waarvan aanvrager',eur(s.primary))+(d.hasPartner?SR('waarvan partner',eur(s.partner)):'')+`<p class="muted small">${s.basis}</p>`:''}
   ${h.type==='koopwoning'&&s.total>0?flag('Overwaarde van een eerdere eigen woning vormt mogelijk een eigenwoningreserve (bijleenregeling). Zet deze in de financiering in als eigen middel of leg vast waarom niet — anders kan het renteaftrek-advies onjuist zijn.'):''}</div></div>`;
 };
 V.doel = () => {
-  const a=adv(), f=funding(a);
+  const a=adv(), f=funding(a), o=a.objective;
   return `<h1>Doelstelling</h1><p class="sub">Doel van het hypotheekgesprek en uitgangspunten voor de berekening.</p>
-  <div class="cols"><div class="card"><div class="grid g2">${F('Naam hypotheekadvies','adv.name')}${F('Doel hypotheekgesprek','adv.objective','select',{options:OBJECTIVES})}${F('Hypotheek toetsrente','adv.assessmentRatePct','pct',{hint:'Gebruikt zolang er geen leningdelen zijn'})}${F('Max. hypotheeklasten netto (p/m)','adv.maxNetMonthlyBudget','money',{nullable:true,ph:'Geen maximum'})}${F('Passeerdatum','adv.closingDate','date')}</div>
+  <div class="cols"><div class="card"><div class="grid g2">${F('Naam hypotheekadvies','adv.name')}${F('Doel hypotheekgesprek','adv.objective','select',{options:OBJECTIVES})}
+  ${o==='bestaande_woning'||o==='nieuwbouw'?F(o==='nieuwbouw'?'Koop-/aanneemsom':'Koopsom','adv.purchasePrice','money'):''}${F('Hypotheek toetsrente','adv.assessmentRatePct','pct',{hint:'Gebruikt zolang er geen leningdelen zijn'})}${F('Max. hypotheeklasten netto (p/m)','adv.maxNetMonthlyBudget','money',{nullable:true,ph:'Geen maximum'})}${F('Passeerdatum','adv.closingDate','date')}</div>
+  ${o==='relatiebeeindiging'&&S.dossier.hasPartner?'<div class="note err">Relatiebeëindiging vereist een dossier met één aanvrager. Zet "Met partner" uit bij Klantgegevens of start een nieuw dossier.</div>':''}
   <div style="margin-top:12px">${F('Toelichting adviesgesprek','adv.notes','area',{rows:5,ph:'Wensen, doelen en risicobereidheid van de klant…'})}</div></div>
   <div class="card hl"><h2>Referentie &amp; overzicht</h2>${SR('Huidige woonlast',eur(housingCost(S.dossier.housing))+' p/m')}${SR('Onderpandkosten',eur(f.prop))}${SR('Financieringsbehoefte',eur(f.need))}${SR('Gewenste hypotheek',eur(a.requestedMortgage),'t')}</div></div>`;
 };
 V.onderpand = () => {
-  const a=adv(), o=a.objective, f=funding(a);
+  const a=adv(), o=a.objective, f=funding(a), h=S.dossier.housing;
   const ages=people().map(p=>ageAt(p.birthDate,a.closingDate)).filter(x=>x!==null);
   const starterOk = o==='bestaande_woning' && ages.length && ages.some(x=>x>=18&&x<35) && a.purchasePrice<=PARAMS.starterLimit;
-  let cost='';
+  let cost='', extra='';
   if(o==='bestaande_woning') cost=`${F('Overdrachtsbelasting tarief','adv.transferTaxRatePct','selnum',{options:[[2,'2% — eigen woning'],[0,'0% — startersvrijstelling'],[8,'8% — woning, niet zelf bewoond'],[10.4,'10,4% — overig vastgoed']]})}${F('Overdrachtsbelasting (leeg = automatisch)','adv.transferTaxAmount','money',{nullable:true,ph:eur(Math.round(a.purchasePrice*a.transferTaxRatePct/100))})}${F('Leveringsakte notaris','adv.deedOfTransferFee','money')}${F('Verbouwen','adv.renovationBudget','money')}${F('Energiebesparende maatregelen','adv.energySavingMeasures','money')}`;
-  else if(o==='nieuwbouw') cost=`${F('Bouwrente','adv.constructionInterest','money')}${F('Meerwerk','adv.additionalWork','money')}${F('Energiebesparende maatregelen','adv.energySavingMeasures','money')}`;
+  else if(o==='nieuwbouw'){ cost=`${F('Bouwrente','adv.constructionInterest','money')}${F('Meerwerk','adv.additionalWork','money')}${F('Energiebesparende maatregelen','adv.energySavingMeasures','money')}`;
+    extra=`<div class="grid g4" style="margin-top:12px">${F('Opleverdatum','adv.deliveryDate','date')}${F('Bouwplannummer','adv.buildPlanNo')}${F('Situatie-/kavelnummer','adv.plotNo')}<div class="fld" style="justify-content:end">${F('Grond al in eigendom','adv.landOwned','check')}</div></div>`; }
   else if(o==='oversluiten'||o==='aanpassen') cost=`${F('Over te sluiten schuld','adv.existingDebtToRefinance','money')}${F('Boeterente','adv.penaltyInterest','money')}${F('Verbouwen','adv.renovationBudget','money')}${F('Consumptief deel','adv.consumptiveAmount','money')}${F('Energiebesparende maatregelen','adv.energySavingMeasures','money')}`;
-  else if(o==='relatiebeeindiging') cost=`${F('Uitkoop ex-partner','adv.buyoutExPartner','money')}${F('Akte van verdeling','adv.deedOfTransferFee','money')}${F('Boeterente','adv.penaltyInterest','money')}${F('Financieringsvorm','adv.separationFinancingMode','select',{options:[['full','Volledig herfinancieren'],['second','Tweede hypotheek (bestaande blijft)']]})}`;
+  else if(o==='relatiebeeindiging') cost=`${F('Uitkoop ex-partner','adv.buyoutExPartner','money')}${F('Overname hypotheek ex-partner','adv.takeoverExPartnerMortgage','money')}${F('Akte van verdeling','adv.deedOfTransferFee','money')}${F('Boeterente','adv.penaltyInterest','money')}${F('Financieringsvorm','adv.separationFinancingMode','select',{options:[['full','Volledig herfinancieren'],['second','Tweede hypotheek (bestaande blijft)']]})}`;
   else cost='<p class="muted">Bij evalueren worden geen verwervingskosten berekend.</p>';
-  return `<h1>Onderpand</h1><p class="sub">Waardering, energielabel, passeerdatum en verwervingskosten.</p>
-  <div class="cols"><div><div class="card"><h2>Woning</h2><div class="grid g3">${o==='bestaande_woning'||o==='nieuwbouw'?F(o==='nieuwbouw'?'Koop-/aanneemsom':'Koopsom','adv.purchasePrice','money'):''}${F('Marktwaarde','adv.marketValue','money')}${F('WOZ-waarde','adv.wozValue','money')}${F('Energielabel','adv.energyLabel','select',{options:LABELS.map(l=>[l,l||'— onbekend —'])})}${F('Passeerdatum','adv.closingDate','date')}${F('Bouwjaar','adv.buildYear')}</div></div>
+  const takeover = ['oversluiten','aanpassen','evalueren'].includes(o) ? (h.type==='koopwoning'
+    ? `<div class="note info">Huidige koopwoning overnemen: marktwaarde ${eur(h.marketValue)}, WOZ ${eur(h.wozValue)}, bestaande schuld ${eur(sum(h.existingParts,p=>p.outstandingBalance))}. <button class="btn sm nv" data-act="takeoverHome">Overnemen</button></div>`
+    : `<div class="note warn">Er is geen koopwoning vastgelegd in de inventarisatie. <button class="btn sm" data-act="go" data-arg="woonsituatie">Naar Woonsituatie</button></div>`) : '';
+  return `<h1>Onderpand</h1><p class="sub">Waardering, energielabel, passeerdatum en verwervingskosten.</p>${takeover}
+  <div class="cols"><div><div class="card"><h2>Woning</h2><div class="grid g3">${o==='bestaande_woning'||o==='nieuwbouw'?F(o==='nieuwbouw'?'Koop-/aanneemsom':'Koopsom','adv.purchasePrice','money'):''}${F('Marktwaarde','adv.marketValue','money')}${o==='bestaande_woning'?F('Marktwaarde na verbouwing excl. EBV','adv.marketValueAfterRenovation','money'):''}${F('WOZ-waarde','adv.wozValue','money')}${F('Energielabel','adv.energyLabel','select',{options:LABELS.map(l=>[l,l||'— onbekend —'])})}${F('Passeerdatum','adv.closingDate','date')}${F('Bouwjaar','adv.buildYear')}</div>${extra}</div>
   <div class="card"><h2>Verwervingskosten</h2><div class="grid g3">${cost}</div>
   ${starterOk&&a.transferTaxRatePct!==0?'<div class="note info">Mogelijk recht op startersvrijstelling: ten minste één koper is jonger dan 35 en de koopsom ligt onder '+eur(PARAMS.starterLimit)+'.</div>':''}
   ${a.transferTaxRatePct===0?flag('Startersvrijstelling vereist o.a. leeftijd 18–35 per koper, eenmalig gebruik en zelfbewoning; per koper toetsen. Grenswaarde '+eur(PARAMS.starterLimit)+' (2026) verifiëren.'):''}</div></div>
@@ -579,25 +728,28 @@ V.onderpand = () => {
   ${SR('Totale onderpandkosten',eur(f.prop),'t')}${energyBonus(a.energyLabel)?`<div class="note ok">Energielabel ${esc(a.energyLabel)}: extra leenruimte ${eur(energyBonus(a.energyLabel))}.</div>`:''}</div></div>`;
 };
 V.financiering = () => {
-  const a=adv(), d=S.dossier, f=funding(a), av=availableOwnFunds(d);
+  const a=adv(), d=S.dossier, f=funding(a), avf=availableOwnFunds(d);
   const nhgMax = a.energySavingMeasures>0?PARAMS.nhgLimitEnergy:PARAMS.nhgLimit;
+  const calcFee = nhgCalc(a);
   return `<h1>Financiering</h1><p class="sub">Financieringskosten, NHG, overbrugging en aansluiting van de financieringsopzet.</p>
   <div class="cols"><div>
   <div class="card"><h2>Financieringskosten</h2><div class="grid g3">${F('Taxatiekosten','adv.appraisalFee','money')}${F('Bemiddelingskosten','adv.mediationFee','money')}${F('Advieskosten','adv.adviceFee','money')}${F('Hypotheekakte notaris','adv.mortgageDeedFee','money')}${F('Kadaster','adv.landRegistryFee','money')}${F('Overige aftrekbare kosten','adv.otherDeductibleCosts','money')}</div></div>
   <div class="card"><h2>Nationale Hypotheek Garantie</h2>${F('NHG toepassen','adv.nhgEnabled','check')}
-  ${a.nhgEnabled?`<div class="grid g3" style="margin-top:10px">${F('Provisiegrondslag','adv.nhgFeeScenario','select',{options:[['full_loan','Aankoop of lening zonder NHG — hele lening'],['increase','Verhogen / oversluiten met NHG — alleen verhoging'],['exempt','Vrijgestelde verhoging of faciliteit — € 0']]})}${a.nhgFeeScenario==='increase'?F('Openstaande bestaande NHG-lening','adv.nhgExisting','money'):''}<div class="fld"><span class="lbl">NHG-kosten (${pct(PARAMS.nhgFeePct,1)})</span><div style="padding:7px 0;font-weight:700">${eur(f.nhg)}</div></div></div>
+  ${a.nhgEnabled?`<div class="grid g3" style="margin-top:10px">${F('Provisiegrondslag','adv.nhgFeeScenario','select',{options:[['full_loan','Aankoop of lening zonder NHG — hele lening'],['increase','Verhogen met NHG — alleen verhoging'],['refinance','Oversluiten met NHG — alleen verhoging'],['exempt','Vrijgestelde verhoging of faciliteit — € 0']]})}${a.nhgFeeScenario==='increase'||a.nhgFeeScenario==='refinance'?F('Openstaande bestaande NHG-lening','adv.nhgExisting','money'):''}${F('NHG-kosten','adv.nhgFee','money')}</div>
+  <div class="row-actions"><button class="btn sm" data-act="calcNhg">Bereken (${eur(calcFee)})</button></div>
+  <p class="muted small">Het tarief is ${pct(PARAMS.nhgFeePct,1)}. Bij verhogen of oversluiten van een bestaande NHG-lening rekent u alleen over de positieve verhoging; zonder verhoging is de provisie € 0. Vrijgesteld zijn o.a. SVn Starterslening, Woonlastenfaciliteit en andere door NHG aangewezen faciliteiten.</p>
+  ${a.nhgFee!==calcFee?`<div class="note warn">Ingevoerde NHG-kosten wijken af van de berekening (${eur(calcFee)}).</div>`:''}
   ${a.requestedMortgage>nhgMax?`<div class="note err">Gewenste hypotheek ligt boven de NHG-kostengrens van ${eur(nhgMax)}.</div>`:''}
   ${flag('NHG-grens ('+eur(PARAMS.nhgLimit)+' / '+eur(PARAMS.nhgLimitEnergy)+' met energiebesparing) en provisie '+pct(PARAMS.nhgFeePct,1)+' zijn 2026-parameters; controleer actuele Voorwaarden & Normen.')}`:'<p class="muted">Schakel NHG in om de borgtochtprovisie op te nemen in de financieringskosten.</p>'}</div>
   <div class="card"><h2>Overbruggingskrediet</h2><div class="grid g3">${F('Bedrag','adv.bridgeAmount','money')}${F('Rente','adv.bridgeRatePct','pct')}${F('Maanden','adv.bridgeMonths','num')}</div>
+  <div class="row-actions"><button class="btn sm" data-act="bridgeMax"${avf.ewr>0?'':' disabled title="Geen overwaarde in de inventarisatie"'}>Bereken max (${eur(avf.ewr)})</button></div>
   ${a.bridgeAmount>0?`<p class="muted">Rente ${eur(f.bridge.monthly,2)} p/m, totaal ${eur(f.bridge.total,2)}.</p>`:''}</div>
   <div class="card"><h2>Financieringsopzet &amp; inschrijving</h2><div class="grid g3">${F('Hypotheekbedrag','adv.requestedMortgage','money')}${F('Hypothecaire inschrijving','adv.registration','money')}<div class="fld" style="justify-content:end"><button class="btn" data-act="mortgageFromNeed">Hypotheek = behoefte − eigen middelen</button></div></div>
-  <h3>Specificatie eigen middelen</h3><div class="tw"><table><thead><tr><th>Bron</th><th class="r">Beschikbaar</th><th class="r" style="width:180px">Gebruiken</th></tr></thead><tbody>
-  <tr><td>Eigenwoningreserve / overwaarde</td><td class="r">${eur(av.ewr)}</td><td>${I('adv.alloc.ewr','money')}</td></tr>
-  <tr><td>Vermogen (spaargeld, na reserve)</td><td class="r">${eur(av.savings)}</td><td>${I('adv.alloc.savings','money')}</td></tr>
-  <tr><td>Overige (schenking, starterslening, …)</td><td class="r">—</td><td>${I('adv.alloc.other','money')}</td></tr>
-  <tr class="tot"><td>Totaal eigen middelen</td><td></td><td class="r">${eur(f.alloc)}</td></tr></tbody></table></div>
-  <div class="row-actions"><button class="btn sm" data-act="autoAlloc">Eigen middelen automatisch verdelen</button></div>
-  ${a.alloc.savings>av.savings?'<div class="note warn">Ingezet spaargeld is hoger dan beschikbaar vermogen na reserve.</div>':''}</div></div>
+  <h3>Specificatie eigen middelen per persoon</h3><div class="tw"><table><thead><tr><th>Persoon</th><th class="r">EWR / overwaarde</th><th class="r">Spaargeld</th><th class="r">Overige</th><th class="r">Totaal</th></tr></thead><tbody>
+  ${people().map(p=>{const pf=personFunds(d,p.id), x=a.alloc[p.id], b=`adv.alloc.${p.id}.`;return `<tr><td><b>${esc(pname(p))}</b><br><span class="muted small">beschikbaar: EWR ${eur(pf.ewr)} · spaargeld ${eur(pf.savings)}</span></td><td style="min-width:120px">${I(b+'ewr','money')}</td><td style="min-width:120px">${I(b+'savings','money')}</td><td style="min-width:120px">${I(b+'other','money')}</td><td class="r">${eur(x.ewr+x.savings+x.other)}</td></tr>
+  ${x.savings>pf.savings?`<tr><td colspan="5"><div class="note warn" style="margin:0">Ingezet spaargeld van ${esc(pname(p))} is hoger dan beschikbaar na reserve.</div></td></tr>`:''}${x.ewr>pf.ewr?`<tr><td colspan="5"><div class="note warn" style="margin:0">Ingezette EWR van ${esc(pname(p))} is hoger dan diens overwaarde-aandeel.</div></td></tr>`:''}`;}).join('')}
+  <tr class="tot"><td>Totaal eigen middelen</td><td></td><td></td><td></td><td class="r">${eur(f.alloc)}</td></tr></tbody></table></div>
+  <div class="row-actions"><button class="btn sm" data-act="autoAlloc">Eigen middelen automatisch verdelen</button></div></div></div>
   <div class="card hl"><h2>Aansluiting financiering</h2>${SR('Onderpandkosten',eur(f.prop))}${SR('Financieringskosten',eur(f.fin))}${SR('Financieringsbehoefte',eur(f.need),'t')}
   <div style="height:10px"></div>${SR('Hypotheekbedrag',eur(a.requestedMortgage))}${SR('Overbruggingskrediet',eur(a.bridgeAmount))}${SR('Benodigde eigen middelen',eur(f.required))}${SR('Gespecificeerde eigen middelen',eur(f.alloc))}
   ${Math.abs(f.diff)<=0.01?'<div class="note ok">Financieringsopzet sluit.</div>':`<div class="note err">Eigen middelen wijken ${eur(Math.abs(f.diff))} af (${f.diff>0?'te veel':'te weinig'} gespecificeerd).</div>`}
@@ -606,28 +758,50 @@ V.financiering = () => {
   ${a.registration>0&&a.registration<a.requestedMortgage?'<div class="note warn">Inschrijving is lager dan het hypotheekbedrag.</div>':''}</div></div>`;
 };
 V.samenstellen = () => {
-  const a=adv(), c=comp(a), r=calcComposition(c,a), t=toetsing(S.dossier,a,c);
+  const a=adv(), d=S.dossier, c=comp(a), r=calcComposition(c,a), t=toetsing(d,a,c), ui=S.ui;
   const stLbl={balanced:['ok','Volledig verdeeld'],underallocated:['warn',`Nog ${eur(r.rem)} te verdelen`],overallocated:['err',`${eur(-r.rem)} te veel verdeeld`]}[r.state];
   const pb=p=>`adv.compositions.#${c.id}.parts.#${p.id}.`;
-  const years=yearly(r);
-  return `<h1>Samenstellen</h1><p class="sub">Stel de leningdelen samen en bekijk bruto/netto maandlasten en het aflosverloop.</p>
+  const methods=methodAvailability(a,d), years=yearly(r);
+  const sel=ui.selParts.filter(id=>c.parts.some(p=>p.id===id));
+  return `<h1>Samenstellen</h1><p class="sub">Stel de leningdelen samen en bekijk bruto/netto maandlasten, fiscaliteit en het aflosverloop.</p>
+  <div class="card"><h2>Methode voor nieuwe berekening</h2><div class="grid g3">${F('Methode','adv.genMethod','select',{options:methods.map(m=>[m[0],m[1]+(m[2]?'':' (niet beschikbaar)')])})}<div class="fld" style="justify-content:end"><button class="btn pri" data-act="generate"${methods.find(m=>m[0]===a.genMethod)?.[2]?'':' disabled'}>Genereren</button></div>${RO('Status',esc(methods.find(m=>m[0]===a.genMethod)?.[3]||''))}</div>
+  <p class="muted small">Wettelijk: bestaande eigenwoningschuld (eigenwoningverleden) wordt meegenomen, restant als nieuwe annuïteit. Draagplicht: hypotheek gelijk verdeeld per aanvrager; aflossingsvrije meeneemschuld eerst, restant annuïtair (box 3).</p></div>
   <div class="tabs">${a.compositions.map(x=>`<button class="tab ${x.id===c.id?'on':''}" data-act="openComp" data-arg="${x.id}">${esc(x.name)}${a.selectedCompositionId===x.id?' ★':''}</button>`).join('')}<button class="tab" data-act="addComp">+ Opzet</button></div>
-  <div class="card"><div class="grid g4">${F('Naam opzet',`adv.compositions.#${c.id}.name`)}${F('Aftrektarief',`adv.taxRatePct`,'pct')}<div class="fld" style="justify-content:end">${F('Eigenwoningforfait meenemen','adv.ewfEnabled','check')}</div><div class="fld" style="justify-content:end;flex-direction:row;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dupComp">Dupliceren</button>${a.compositions.length>1?'<button class="btn sm ghost" data-act="delComp">Verwijderen</button>':''}<button class="btn sm pri" data-act="selectComp" data-arg="${c.id}">${a.selectedCompositionId===c.id?'★ Geselecteerd':'Selecteren'}</button></div></div>
+  <div class="card"><div class="grid g4">${F('Naam opzet',`adv.compositions.#${c.id}.name`)}${F('Aftrektarief',`adv.taxRatePct`,'pct')}<div class="fld" style="justify-content:end">${F('Eigenwoningforfait meenemen','adv.ewfEnabled','check')}</div><div class="fld" style="justify-content:end;flex-direction:row;gap:6px;flex-wrap:wrap"><span class="muted small" style="align-self:center">rev. ${c.revision}</span><button class="btn sm" data-act="dupComp">Dupliceren</button>${a.compositions.length>1?'<button class="btn sm ghost" data-act="delComp">Verwijderen</button>':''}<button class="btn sm pri" data-act="selectComp" data-arg="${c.id}">${a.selectedCompositionId===c.id?'★ Geselecteerd':'Selecteren'}</button></div></div>
   <h3>Leningdelen <span class="badge ${stLbl[0]}">${stLbl[1]}</span> <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— gewenste hypotheek ${eur(a.requestedMortgage)}</span></h3>
-  <div class="tw"><table><thead><tr><th>Eigenaar</th><th>Aflosvorm</th><th class="r">Hoofdsom</th><th class="r">Rente</th><th class="r">Rentevast</th><th class="r">Rente na RVP</th><th class="r">Looptijd</th><th>Fiscaal</th><th class="r">Bruto 1e mnd</th><th></th></tr></thead><tbody>
-  ${c.parts.map(p=>{const s=partSchedule(p,new Map())[0];return `<tr><td style="min-width:120px">${I(pb(p)+'owner','select',{options:ownerOpts()})}</td><td style="min-width:120px">${I(pb(p)+'form','select',{options:FORMS})}</td><td style="min-width:120px">${I(pb(p)+'principal','money')}</td><td style="min-width:85px">${I(pb(p)+'annualRatePct','pct')}</td><td style="min-width:75px">${I(pb(p)+'fixedRateMonths','years')}</td><td style="min-width:85px">${I(pb(p)+'subsequentAnnualRatePct','pct')}</td><td style="min-width:75px">${I(pb(p)+'termMonths','years')}</td><td style="min-width:120px">${I(pb(p)+'fiscalRegime','select',{options:FISCAL})}</td><td class="r">${s?eur(s.int+s.prin,2):'—'}</td><td><button class="btn sm ghost" data-act="delPart" data-arg="${p.id}">✕</button></td></tr>`;}).join('')}
-  <tr class="tot"><td colspan="2">Totaal</td><td class="r">${eur(r.alloc)}</td><td colspan="5"></td><td class="r">${r.first?eur(r.first.gross,2):'—'}</td><td></td></tr></tbody></table></div>
-  <div class="row-actions"><button class="btn sm" data-act="addPart">+ Leningdeel</button>${r.rem>0?`<button class="btn sm" data-act="fillRest">Restant ${eur(r.rem)} toevoegen</button>`:''}</div>
-  <h3>Extra aflossingen</h3>${c.extraRepayments.length?`<div class="tw"><table><thead><tr><th>Leningdeel</th><th class="r">Einde jaar</th><th class="r">Bedrag</th><th></th></tr></thead><tbody>${c.extraRepayments.map(e=>{const b=`adv.compositions.#${c.id}.extraRepayments.#${e.id}.`;return `<tr><td>${I(b+'partId','select',{options:c.parts.map((p,i)=>[p.id,`Deel ${i+1} — ${FORMS.find(f=>f[0]===p.form)[1]} ${eur(p.principal)}`])})}</td><td style="width:120px">${I(b+'endOfYear','num')}</td><td style="width:160px">${I(b+'amount','money')}</td><td><button class="btn sm ghost" data-act="delExtra" data-arg="${e.id}">✕</button></td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Geen extra aflossingen.</p>'}
-  <div class="row-actions"><button class="btn sm" data-act="addExtra">+ Extra aflossing</button></div></div>
-  <div class="kpis">${KPI('Bruto 1e maand',r.first?eur(r.first.gross,2):'—','','acc')}${KPI('Netto 1e maand',r.first?eur(r.first.net,2):'—',r.first?`Fiscaal voordeel ${eur(r.first.fe,2)}`:'')}${KPI('Na rentevastperiode',r.afterFixed?eur(r.afterFixed.gross,2):'—','bruto, 1e maand na RVP')}${KPI('Totale rente',eur(r.totInt))}${KPI('Aflossing einde looptijd',eur(r.totBullet),'aflossingsvrije delen')}${KPI('Netto totaal looptijd',eur(r.totNet))}</div>
+  <div class="tw"><table><thead><tr><th><input type="checkbox" data-act="selAll"${sel.length&&sel.length===c.parts.length?' checked':''}></th><th>Eigenaar</th><th>Aflosvorm</th><th class="r">Hoofdsom</th><th class="r">Rente</th><th class="r">Rentevast</th><th class="r">Rente na RVP</th><th class="r">Looptijd</th><th>Fiscaal</th><th class="r">Aftrek (mnd)</th><th class="r">Bruto 1e mnd</th><th></th></tr></thead><tbody>
+  ${c.parts.map(p=>{const s=partSchedule(p,new Map())[0];return `<tr><td><input type="checkbox" data-act="selPart" data-arg="${p.id}"${sel.includes(p.id)?' checked':''}></td><td style="min-width:110px">${I(pb(p)+'owner','select',{options:ownerOpts()})}${p.origin==='meegenomen'?'<span class="badge nv">meegenomen</span>':''}</td><td style="min-width:115px">${I(pb(p)+'form','select',{options:FORMS})}</td><td style="min-width:115px">${I(pb(p)+'principal','money')}</td><td style="min-width:80px">${I(pb(p)+'annualRatePct','pct')}</td><td style="min-width:70px">${I(pb(p)+'fixedRateMonths','years')}</td><td style="min-width:80px">${I(pb(p)+'subsequentAnnualRatePct','pct')}</td><td style="min-width:70px">${I(pb(p)+'termMonths','years')}</td><td style="min-width:115px">${I(pb(p)+'fiscalRegime','select',{options:FISCAL})}</td><td style="min-width:70px">${I(pb(p)+'deductionMonths','num',{dis:p.fiscalRegime==='none'})}</td><td class="r">${s?eur(s.int+s.prin,2):'—'}</td><td><button class="btn sm ghost" data-act="delPart" data-arg="${p.id}">✕</button></td></tr>`;}).join('')}
+  <tr class="tot"><td></td><td colspan="2">Totaal</td><td class="r">${eur(r.alloc)}</td><td colspan="6"></td><td class="r">${r.first?eur(r.first.gross,2):'—'}</td><td></td></tr></tbody></table></div>
+  <div class="row-actions"><button class="btn sm" data-act="addPart">+ Leningdeel</button>${r.rem>0?`<button class="btn sm" data-act="fillRest">Restant ${eur(r.rem)} toevoegen</button>`:''}
+  ${sel.length?`<span class="bulk"><b>${sel.length} geselecteerd</b> <button class="btn sm ghost" data-act="bulkDel">Verwijderen</button> <span style="width:110px;display:inline-block">${I('ui.bulkRate','pct',{nullable:true,ph:'nieuwe rente'})}</span> <button class="btn sm" data-act="bulkRate">Rente aanpassen</button></span>`:''}</div>
+  <p class="muted small">Fiscale regels: "Geen (box 3)" zet de aftrekduur op 0. Aflossingsvrij in box 1 "Nieuw" is niet toegestaan; wordt automatisch omgezet.</p>
+  <h3>Extra aflossingen (simulatie)</h3>${c.extraRepayments.length?`<div class="tw"><table><thead><tr><th>Leningdeel</th><th class="r">Einde jaar</th><th class="r">Bedrag</th><th></th></tr></thead><tbody>${c.extraRepayments.map(e=>{const b=`adv.compositions.#${c.id}.extraRepayments.#${e.id}.`;return `<tr><td>${I(b+'partId','select',{options:c.parts.map((p,i)=>[p.id,`Deel ${i+1} — ${lbl(FORMS,p.form)} ${eur(p.principal)}`])})}</td><td style="width:120px">${I(b+'endOfYear','num')}</td><td style="width:160px">${I(b+'amount','money')}</td><td><button class="btn sm ghost" data-act="delExtra" data-arg="${e.id}">✕</button></td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Geen extra aflossingen.</p>'}
+  <div class="row-actions"><button class="btn sm" data-act="addExtra">+ Simuleer extra aflossing</button></div></div>
+  <div class="kpis">${KPI('Bruto 1e maand',r.first?eur(r.first.gross,2):'—','','acc')}${KPI('Netto 1e maand',r.first?eur(r.first.net,2):'—',r.first?`Fiscaal effect ${eur(r.first.fe,2)}`:'')}${KPI('Na rentevastperiode',r.afterFixed?eur(r.afterFixed.gross,2):'—','bruto, 1e maand na RVP')}${KPI('Totale rente',eur(r.totInt))}${KPI('Aflossing einde looptijd',eur(r.totBullet),'aflossingsvrije delen')}${KPI('Netto totaal looptijd',eur(r.totNet))}</div>
   ${budgetNotes(a,r,t)}
+  <div class="card"><h2>Fiscaliteit</h2>${fiscalView(c,r,a)}</div>
   <div class="grid g2"><div class="card"><h2>Restschuld per jaar</h2>${chartDebt(years)}</div><div class="card"><h2>Maandlast per jaar</h2>${chartPay(years)}</div></div>
-  <div class="card"><h2>Aflosverloop per jaar</h2><div class="tw"><table><thead><tr><th>Jaar</th><th class="r">Schuld begin</th><th class="r">Rente</th><th class="r">Aflossing</th><th class="r">Bruto p/m (1e)</th><th class="r">Fiscaal p/m</th><th class="r">Netto p/m (1e)</th><th class="r">Netto jaar</th><th class="r">Schuld eind</th></tr></thead><tbody>
-  ${years.map(y=>`<tr><td>${y.label}</td><td class="r">${eur(y.open)}</td><td class="r">${eur(y.int)}</td><td class="r">${eur(y.prin)}</td><td class="r">${eur(y.gross1,2)}</td><td class="r">${eur(y.fe1,2)}</td><td class="r">${eur(y.net1,2)}</td><td class="r">${eur(y.net)}</td><td class="r">${eur(y.close)}</td></tr>`).join('')}
-  </tbody></table></div><p class="muted" style="font-size:12px;margin-top:8px">Fiscaal: aftrekbare rente minus eigenwoningforfait (${pct(PARAMS.ewfPct,2)} van WOZ) × ${pct(a.taxRatePct,2)}; bij forfait hoger dan rente geldt de afbouwende Hillen-aftrek.</p>
+  <div class="card"><div class="item-h"><h2 style="margin:0">Aflosverloop</h2><span><button class="btn sm ${ui.schedMode==='year'?'nv':''}" data-act="schedMode" data-arg="year">Jaaroverzicht</button> <button class="btn sm ${ui.schedMode==='month'?'nv':''}" data-act="schedMode" data-arg="month">Maandoverzicht</button></span></div>
+  ${ui.schedMode==='month'?monthTable(r):yearTable(years)}
+  <p class="muted small">Fiscaal: aftrekbare rente minus eigenwoningforfait (${pct(PARAMS.ewfPct,2)} van WOZ) × ${pct(a.taxRatePct,2)}; bij forfait hoger dan rente geldt de afbouwende Hillen-aftrek.</p>
   ${flag('Netto maandlasten zijn een indicatie op basis van een vast aftrektarief ('+pct(a.taxRatePct,2)+', 2026) zonder persoonlijke aangifteberekening (heffingskortingen, partnerverdeling, toekomstige tariefwijzigingen). Presenteer netto lasten niet als garantie.')}</div>`;
 };
+function fiscalView(c,r,a){
+  const b1=c.parts.filter(p=>p.fiscalRegime!=='none'), b3=c.parts.filter(p=>p.fiscalRegime==='none');
+  const rows=c.parts.map((p,i)=>{const s=r.sch[i]?.[0];return `<tr><td>Deel ${i+1} — ${lbl(FORMS,p.form)}</td><td>${lbl(FISCAL,p.fiscalRegime)}</td><td class="r">${eur(p.principal)}</td><td class="r">${s?eur(s.int,2):'—'}</td><td class="r">${s?eur(s.ded,2):'—'}</td><td class="r">${p.fiscalRegime==='none'?'—':p.deductionMonths+' mnd'}</td></tr>`;}).join('');
+  return `<div class="grid g3" style="margin-bottom:10px">${RO('Box 1 (eigenwoningschuld)',eur(sum(b1,p=>p.principal)))}${RO('Box 3',eur(sum(b3,p=>p.principal)))}${RO('Eigenwoningforfait 1e maand',r.first?eur(r.first.ewf,2):'—')}</div>
+  <div class="tw"><table><thead><tr><th>Leningdeel</th><th>Recht</th><th class="r">Hoofdsom</th><th class="r">1e maand rente</th><th class="r">Aftrekbaar</th><th class="r">Aftrekduur</th></tr></thead><tbody>${rows}
+  <tr class="tot"><td colspan="3">Totaal 1e maand</td><td class="r">${r.first?eur(r.first.int,2):'—'}</td><td class="r">${r.first?eur(r.first.ded,2):'—'}</td><td></td></tr></tbody></table></div>
+  ${b3.length&&sum(b3,p=>p.principal)>0?'<p class="muted small">Box 3-leningdelen geven geen renteaftrek; de schuld kan wel meetellen in box 3 (rendementsgrondslag).</p>':''}`;
+}
+function yearTable(years){
+  return `<div class="tw"><table><thead><tr><th>Jaar</th><th class="r">Schuld begin</th><th class="r">Rente</th><th class="r">Aflossing</th><th class="r">Bruto p/m (1e)</th><th class="r">Fiscaal p/m</th><th class="r">Netto p/m (1e)</th><th class="r">Netto jaar</th><th class="r">Schuld eind</th></tr></thead><tbody>
+  ${years.map(y=>`<tr><td>${y.label}</td><td class="r">${eur(y.open)}</td><td class="r">${eur(y.int)}</td><td class="r">${eur(y.prin)}</td><td class="r">${eur(y.gross1,2)}</td><td class="r">${eur(y.fe1,2)}</td><td class="r">${eur(y.net1,2)}</td><td class="r">${eur(y.net)}</td><td class="r">${eur(y.close)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function monthTable(r){
+  return `<div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th>Mnd</th><th>Periode</th><th class="r">Schuld begin</th><th class="r">Rente</th><th class="r">Aflossing</th><th class="r">Extra</th><th class="r">Bruto</th><th class="r">Fiscaal</th><th class="r">Netto</th><th class="r">Schuld eind</th></tr></thead><tbody>
+  ${r.rows.map(x=>`<tr><td>${x.m}</td><td>${x.period}</td><td class="r">${eur(x.open,2)}</td><td class="r">${eur(x.int,2)}</td><td class="r">${eur(x.prin,2)}</td><td class="r">${x.ex||x.bullet?eur(x.ex+x.bullet,2):''}</td><td class="r">${eur(x.gross,2)}</td><td class="r">${eur(x.fe,2)}</td><td class="r">${eur(x.net,2)}</td><td class="r">${eur(x.close,2)}</td></tr>`).join('')}</tbody></table></div>`;
+}
 function budgetNotes(a,r,t){
   let h='';
   if(a.maxNetMonthlyBudget && r.first) h+= r.first.net<=a.maxNetMonthlyBudget?`<div class="note ok">Netto maandlast ${eur(r.first.net,2)} past binnen het budget van ${eur(a.maxNetMonthlyBudget)}.</div>`:`<div class="note warn">Netto maandlast ${eur(r.first.net,2)} ligt boven het budget van ${eur(a.maxNetMonthlyBudget)}.</div>`;
@@ -643,10 +817,10 @@ function niceMax(v){if(v<=0)return 1;const p=10**Math.floor(Math.log10(v)),n=v/p
 function axisFmt(v){return v>=1e6?nf(1).format(v/1e6)+' mln':v>=1e4?nf(0).format(v/1e3)+'k':v>=1e3?nf(Number.isInteger(v/1e3)?0:1).format(v/1e3)+'k':nf(0).format(v);}
 function chartFrame(ys, maxV, inner){
   const W=560,H=220,L=52,Rt=10,T=10,B=26,w=W-L-Rt,h=H-T-B, ticks=[0,.25,.5,.75,1];
-  const step=Math.max(1,Math.ceil(ys.length/10));
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${ticks.map(t=>{const y=T+h-h*t;return `<line x1="${L}" x2="${W-Rt}" y1="${y}" y2="${y}" stroke="#e6ebf1"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#6b7a8c">${axisFmt(maxV*t)}</text>`;}).join('')}
-  ${ys.map((y,i)=>i%step===0||i===ys.length-1?`<text x="${L+(ys.length===1?w/2:i*w/(ys.length-1))}" y="${H-8}" text-anchor="middle" font-size="10" fill="#6b7a8c">${y.yr}</text>`:'').join('')}
-  ${inner({L,T,w,h,x:i=>L+(ys.length===1?w/2:i*w/(ys.length-1)),y:v=>T+h-h*(v/maxV)})}</svg>`;
+  const step=Math.max(1,Math.ceil(ys.length/10)), x=i=>L+(ys.length===1?w/2:i*w/(ys.length-1));
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${ticks.map(t=>{const y=T+h-h*t;return `<line x1="${L}" x2="${W-Rt}" y1="${y}" y2="${y}" stroke="#e6ebf1"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#555">${axisFmt(maxV*t)}</text>`;}).join('')}
+  ${ys.map((y,i)=>i%step===0||i===ys.length-1?`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#555">${y.yr}</text>`:'').join('')}
+  ${inner({x,y:v=>T+h-h*(v/maxV)})}</svg>`;
 }
 function chartDebt(ys){
   if(!ys.length) return '<p class="muted">Geen leningdelen.</p>';
@@ -658,7 +832,7 @@ function chartPay(ys){
   if(!ys.length) return '<p class="muted">Geen leningdelen.</p>';
   const m=niceMax(Math.max(...ys.map(y=>Math.max(y.gross1,y.net1))));
   return chartFrame(ys,m,g=>{const l=k=>ys.map((y,i)=>`${g.x(i)},${g.y(Math.max(0,y[k]))}`).join(' ');
-    return `<polyline points="${l('gross1')}" fill="none" stroke="#3987cd" stroke-width="2.5"/><polyline points="${l('net1')}" fill="none" stroke="#1c4a73" stroke-width="2.5" stroke-dasharray="5 3"/>`;})+'<div class="legend"><span><i style="background:#3987cd"></i>Bruto</span><span><i style="background:#1c4a73"></i>Netto</span></div>';
+    return `<polyline points="${l('gross1')}" fill="none" stroke="#3987cd" stroke-width="2.5"/><polyline points="${l('net1')}" fill="none" stroke="#1c4a73" stroke-width="2.5" stroke-dasharray="5 3"/>`;})+'<div class="legend"><span><i style="background:#3987cd"></i>Bruto</span><span><i style="background:#1c4a73"></i>Netto (gestreept)</span></div>';
 }
 V.toetsing = () => {
   const a=adv(), c=selComp(a)||comp(a), t=toetsing(S.dossier,a,c), f0=t.res[0];
@@ -668,42 +842,45 @@ V.toetsing = () => {
   <div class="card"><h2>Peildata</h2><div class="tw"><table><thead><tr><th>Peildatum</th><th>Reden</th><th class="r">Toetsinkomen</th><th class="r">Woonquote</th><th class="r">Toetslast verpl.</th><th class="r">Toegestane last</th><th class="r">Toetslast hypotheek</th><th class="r">Ruimte</th><th class="r">Max. hypotheek</th></tr></thead><tbody>
   ${t.res.map(x=>`<tr><td>${dNL(x.date)}${x.aow?' <span class="badge nv">AOW</span>':''}</td><td>${x.reason}</td><td class="r">${eur(x.inc)}</td><td class="r">${pct(x.q1,1)}</td><td class="r">${eur(x.ob1,2)}</td><td class="r">${eur(x.allow,2)}</td><td class="r">${eur(x.assessed,2)}</td><td class="r" style="color:${x.headroom>=0?'var(--ok)':'var(--err)'}">${eur(x.headroom,2)}</td><td class="r"><b>${eur(x.max1)}</b></td></tr>`).join('')}
   </tbody></table></div>
-  <p class="muted" style="font-size:12px;margin-top:8px">${esc(t.basis)}. Max. hypotheek = toegestane last × annuïteitenfactor (30 jaar, toetsrente)${t.bonus?` + ${eur(t.bonus)} energielabel`:''}. Box 3-variant (geen renteaftrek): ${f0?eur(f0.max3):'—'}.</p></div>
+  <p class="muted small" style="margin-top:8px">${esc(t.basis)}. Max. hypotheek = toegestane last × annuïteitenfactor (30 jaar, toetsrente)${t.bonus?` + ${eur(t.bonus)} energielabel`:''}. Box 3-variant (geen renteaftrek): ${f0?eur(f0.max3):'—'}.</p></div>
   <div class="card"><h2>Gevoeligheid toetsrente</h2><div class="tw"><table><thead><tr><th>Toetsrente</th><th class="r">Woonquote</th><th class="r">Toegestane last</th><th class="r">Max. hypotheek</th></tr></thead><tbody>
   ${[-1,-0.5,0,0.5,1].map(dlt=>{const r=Math.max(0.5,t.rate+dlt),inc=f0?f0.inc:0,q=woonquote(inc,r,f0?.aow,'box1'),al=Math.max(0,R2(q/100*inc/12-obligations(S.dossier,a.closingDate,'box1',r))),i=r/1200,C=(1-(1+i)**-360)/i;return `<tr${dlt===0?' style="font-weight:700"':''}><td>${pct(r,2)}</td><td class="r">${pct(q,1)}</td><td class="r">${eur(al,2)}</td><td class="r">${eur(Math.round(al*C)+t.bonus)}</td></tr>`;}).join('')}</tbody></table></div></div>
   ${flag('Woonquotetabellen en studieschuld-weegfactoren zijn overgenomen uit de bronapplicatie en niet onafhankelijk geverifieerd tegen de Tijdelijke regeling hypothecair krediet 2026. De toetsing vervangt geen geldverstrekkersacceptatie; een hypotheek boven de norm vereist een gedocumenteerde explain. Partnerinkomen wordt volledig meegeteld; AOW-tabel bij leeftijd ≥ '+PARAMS.aowAge+' jaar (vereenvoudigd).')}`;
 };
 V.vergelijk = () => {
   const a=adv(), rs=a.compositions.map(c=>({c,r:calcComposition(c,a),t:toetsing(S.dossier,a,c)}));
-  const rows=[['Aantal leningdelen',x=>x.c.parts.length],['Hoofdsom',x=>eur(x.r.alloc)],['Bruto 1e maand',x=>x.r.first?eur(x.r.first.gross,2):'—'],['Netto 1e maand',x=>x.r.first?eur(x.r.first.net,2):'—'],['Bruto na RVP',x=>x.r.afterFixed?eur(x.r.afterFixed.gross,2):'—'],['Totale rente',x=>eur(x.r.totInt)],['Netto totaal',x=>eur(x.r.totNet)],['Aflossing einde looptijd',x=>eur(x.r.totBullet)],['Toetsrente',x=>pct(x.t.rate)],['Max. hypotheek (inkomen)',x=>eur(x.t.maxIncome)]];
+  const rows=[['Revisie',x=>x.c.revision],['Aantal leningdelen',x=>x.c.parts.length],['Hoofdsom',x=>eur(x.r.alloc)],['Bruto 1e maand',x=>x.r.first?eur(x.r.first.gross,2):'—'],['Netto 1e maand',x=>x.r.first?eur(x.r.first.net,2):'—'],['Bruto na RVP',x=>x.r.afterFixed?eur(x.r.afterFixed.gross,2):'—'],['Totale rente',x=>eur(x.r.totInt)],['Netto totaal',x=>eur(x.r.totNet)],['Aflossing einde looptijd',x=>eur(x.r.totBullet)],['Toetsrente',x=>pct(x.t.rate)],['Max. hypotheek (inkomen)',x=>eur(x.t.maxIncome)]];
   return `<h1>Kijk &amp; Vergelijk</h1><p class="sub">Vergelijk de opzetten en selecteer de opzet die in het advies wordt opgenomen.</p>
   <div class="cmp">${rs.map(x=>{const sel=a.selectedCompositionId===x.c.id;return `<div class="card ${sel?'sel':''}"><div class="item-h"><b>${esc(x.c.name)}</b>${sel?'<span class="badge ok">Geselecteerd</span>':`<button class="btn sm pri" data-act="selectComp" data-arg="${x.c.id}"${x.r.state!=='balanced'?' disabled title="Hoofdsom sluit niet aan op gewenste hypotheek"':''}>Selecteren</button>`}</div>
+  <p class="muted small" style="margin:-4px 0 6px">${x.c.parts.length} leningdeel${x.c.parts.length===1?'':'en'} · revisie ${x.c.revision}</p>
   ${SR('Bruto 1e maand',x.r.first?eur(x.r.first.gross,2):'—')}${SR('Netto 1e maand',x.r.first?eur(x.r.first.net,0):'—')}${SR('Totale rente',eur(x.r.totInt))}${SR('Aflossing einde looptijd',eur(x.r.totBullet))}
-  <div style="margin-top:8px;font-size:12px" class="muted">${x.c.parts.map(p=>`${FORMS.find(f=>f[0]===p.form)[1]} · ${ownerName(p.owner)} · ${eur(p.principal)} · ${pct(p.annualRatePct)} · ${p.fixedRateMonths/12} jr vast`).join('<br>')}</div>
+  <div style="margin-top:8px" class="muted small">${x.c.parts.map(p=>`${lbl(FORMS,p.form)} · ${ownerName(p.owner)} · ${eur(p.principal)} · ${pct(p.annualRatePct)} · ${p.fixedRateMonths/12} jr vast`).join('<br>')}</div>
   ${x.r.state!=='balanced'?'<div class="note warn">Hoofdsom sluit niet aan op gewenste hypotheek.</div>':''}<div class="row-actions"><button class="btn sm" data-act="openCompGo" data-arg="${x.c.id}">Bewerken</button></div></div>`;}).join('')}</div>
   <div class="card" style="margin-top:16px"><h2>Vergelijkingstabel</h2><div class="tw"><table><thead><tr><th></th>${rs.map(x=>`<th class="r">${esc(x.c.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l,f])=>`<tr><td>${l}</td>${rs.map(x=>`<td class="r">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 };
 const MOT=[['forms','Aflosvorm(en)'],['amount','Bedrag'],['terms','Looptijd(en)'],['fixedPeriods','Rentevastperiode(s)'],['taxation','Fiscaliteit'],['other','Overig']];
 V.motiveren = () => {
-  const a=adv(), c=selComp(a);
+  const a=adv(), c=selComp(a), m=a.motivation;
   return `<h1>Motiveren</h1><p class="sub">Onderbouwing van de gekozen samenstelling${c?` (<b>${esc(c.name)}</b>)`:''}.</p>
   ${c?'':'<div class="note warn">Nog geen opzet geselecteerd — selecteer eerst een opzet bij Kijk &amp; Vergelijk.</div>'}
-  <div class="card"><div class="row-actions" style="margin:0 0 14px"><button class="btn pri sm" data-act="genMot"${c?'':' disabled'}>Concepttekst genereren (lege velden)</button></div>
-  <div class="grid g2">${MOT.map(([k,l])=>F(l,`adv.motivation.${k}`,'area',{rows:5})).join('')}</div></div>
+  <div class="card"><div class="row-actions" style="margin:0 0 14px"><button class="btn pri sm" data-act="genMot"${c?'':' disabled'}>Concepttekst genereren (lege velden)</button><span class="muted small" style="align-self:center">${MOT.filter(([k])=>m[k]).length} van ${MOT.length} ingevuld</span></div>
+  <div class="grid g2">${MOT.map(([k,l])=>`<div>${F(l,`adv.motivation.${k}`,'area',{rows:5})}${m[k]?'<span class="badge ok" style="margin-top:4px">Ingevuld</span>':'<span class="badge warn" style="margin-top:4px">Leeg</span>'}</div>`).join('')}</div></div>
+  <div class="card"><h2>Afwijking</h2>${F('Klant wijkt af van advies','adv.motivation.deviates','check')}${m.deviates?`<div style="margin-top:10px">${F('Afwijking op het advies','adv.motivation.deviation','area',{rows:4,ph:'Beschrijf waarin de klant afwijkt, de risico\'s en dat de klant hierop is gewezen…'})}</div>`:''}
+  ${m.deviates?flag('Bij afwijken van het advies moet vastgelegd worden dat de klant op de risico\'s is gewezen en bewust afwijkt; laat de klant dit bij voorkeur ondertekenen.'):''}</div>
   ${flag('Gegenereerde concepttekst is een startpunt. De adviseur moet de motivering toetsen aan de klantsituatie (klantprofiel, risicobereidheid, kennis &amp; ervaring) — een standaardtekst voldoet niet aan de motiveringsplicht.')}`;
 };
 function genMotivation(){
   const a=adv(), c=selComp(a); if(!c) return; const r=calcComposition(c,a), t=toetsing(S.dossier,a,c), m=a.motivation;
-  const forms=[...new Set(c.parts.map(p=>p.form))].map(f=>FORMS.find(x=>x[0]===f)[1].toLowerCase());
+  const forms=[...new Set(c.parts.map(p=>p.form))].map(f=>lbl(FORMS,f).toLowerCase());
   if(!m.forms) m.forms=`Geadviseerd wordt ${c.parts.length===1?'één leningdeel':c.parts.length+' leningdelen'} met aflosvorm ${forms.join(' en ')}. ${forms.includes('aflossingsvrij')?'Het aflossingsvrije deel moet aan het einde van de looptijd worden afgelost ('+eur(r.totBullet)+'); hierover is een aflossingsstrategie besproken.':'Door maandelijks af te lossen is de hypotheek aan het einde van de looptijd volledig afgelost, wat aansluit bij de wens om de schuld af te bouwen.'}`;
   if(!m.amount) m.amount=`De hypotheek bedraagt ${eur(r.alloc)} bij een financieringsbehoefte van ${eur(funding(a).need)}. De maximale hypotheek op basis van inkomen bedraagt ${eur(t.maxIncome)}; het advies ${r.alloc<=t.maxIncome?'blijft binnen':'overschrijdt'} deze norm. De bruto maandlast in de eerste maand is ${eur(r.first?.gross||0,2)}, netto circa ${eur(r.first?.net||0,2)}.`;
   if(!m.terms) m.terms=`De looptijd is ${[...new Set(c.parts.map(p=>p.termMonths/12))].join('/')} jaar. ${people().map(p=>{const ag=ageAt(p.birthDate,a.closingDate);return ag!==null?`${pname(p)} is bij aanvang ${ag} jaar en bij einde looptijd ${ag+Math.max(...c.parts.map(x=>x.termMonths))/12} jaar.`:''}).join(' ')}`;
-  if(!m.fixedPeriods) m.fixedPeriods=`Gekozen is voor een rentevastperiode van ${[...new Set(c.parts.map(p=>p.fixedRateMonths/12))].join('/')} jaar. ${r.afterFixed?`Bij een rente na afloop zoals ingevoerd stijgt de bruto maandlast naar circa ${eur(r.afterFixed.gross,2)}.`:''}`;
-  if(!m.taxation) m.taxation=`${c.parts.some(p=>p.fiscalRegime!=='none')?'De rente over de leningdelen in box 1 is aftrekbaar (aflossingseis voor nieuwe leningen: minimaal annuïtair binnen 30 jaar).':'De lening valt in box 3; er is geen renteaftrek.'} Indicatief fiscaal voordeel eerste maand: ${eur(r.first?.fe||0,2)}.`;
+  if(!m.fixedPeriods) m.fixedPeriods=`Gekozen is voor een rentevastperiode van ${[...new Set(c.parts.map(p=>p.fixedRateMonths/12))].join('/')} jaar. ${r.afterFixed?`Bij een rente na afloop zoals ingevoerd wordt de bruto maandlast circa ${eur(r.afterFixed.gross,2)}.`:''}`;
+  if(!m.taxation) m.taxation=`${c.parts.some(p=>p.fiscalRegime!=='none')?'De rente over de leningdelen in box 1 is aftrekbaar (aflossingseis voor nieuwe leningen: minimaal annuïtair binnen 30 jaar).':'De lening valt in box 3; er is geen renteaftrek.'} Indicatief fiscaal effect eerste maand: ${eur(r.first?.fe||0,2)}.`;
 }
 V.rapport = () => {
   const a=adv(), c=selComp(a);
-  return `<h1>Rapporten</h1><p class="sub">Adviesrapport bij de geselecteerde samenstelling.</p>
+  return `<h1>Rapporten</h1><p class="sub">Financieringsopzet &amp; adviesrapport bij de geselecteerde samenstelling. Interne dossiernotities worden niet opgenomen.</p>
   <div class="row-actions" style="margin:0 0 14px"><button class="btn pri" data-act="print">Rapport printen / opslaan als PDF</button><button class="btn" data-act="export">Dossier exporteren (JSON)</button></div>
   ${c?'':'<div class="note warn">Nog geen opzet geselecteerd. Het rapport toont dan geen samenstelling.</div>'}
   <div class="report">${reportHTML()}</div>`;
@@ -711,22 +888,109 @@ V.rapport = () => {
 function reportHTML(){
   const d=S.dossier, a=adv(), c=selComp(a), f=funding(a), r=c?calcComposition(c,a):null, t=toetsing(d,a,c);
   const tr=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`;
-  return `<div class="rh"><div><div class="rt">Hypotheekadvies</div><div class="rs">${esc(a.name)} · dossier ${esc(d.id)}</div></div><div class="rs">Datum: ${new Date().toLocaleDateString('nl-NL')}</div></div>
-  <h2>1. Klant</h2><table>${people().map(p=>tr(p.role==='primary'?'Aanvrager':'Partner',`${esc(pname(p))}${p.birthDate?' — geb. '+dNL(p.birthDate):''}`)).join('')}${tr('Adres',esc([d.people[0].address,d.people[0].zip,d.people[0].city].filter(Boolean).join(', ')||'—'))}${tr('Huishouden',`${(d.hasPartner?2:1)+kidsHome(d).length} personen`)}${(d.kids||[]).map(k=>tr('Kind',`${esc(kname(k)||'Kind')}${k.birthDate?' — geb. '+dNL(k.birthDate):''}${k.livingAtHome?'':' (niet thuiswonend)'}`)).join('')}${tr('Toetsinkomen',eur(toetsInkomen(d))+' p/j')}</table>
-  <h2>2. Doel</h2><p>${esc(OBJECTIVES.find(o=>o[0]===a.objective)[1])}. ${esc(a.notes)}</p>
-  <h2>3. Financieringsopzet</h2><table>${a.objective==='bestaande_woning'?tr('Koopsom',eur(a.purchasePrice))+tr('Overdrachtsbelasting',eur(transferTax(a)))+tr('Leveringsakte',eur(a.deedOfTransferFee)):''}${tr('Totale onderpandkosten',eur(f.prop))}${tr('Financieringskosten (incl. NHG '+eur(f.nhg)+')',eur(f.fin))}<tr class="tot"><td>Financieringsbehoefte</td><td class="r">${eur(f.need)}</td></tr>${tr('Eigen middelen',eur(f.alloc))}${tr('Overbruggingskrediet',eur(a.bridgeAmount))}<tr class="tot"><td>Hypotheek</td><td class="r">${eur(a.requestedMortgage)}</td></tr>${tr('Marktwaarde / LTV',`${eur(a.marketValue)} / ${f.ltv===null?'—':pct(f.ltv,1)}`)}${tr('NHG',a.nhgEnabled?'Ja':'Nee')}</table>
-  <h2>4. Samenstelling${c?' — '+esc(c.name):''}</h2>${c?`<table><thead><tr><th>Aflosvorm</th><th>Eigenaar</th><th class="r">Hoofdsom</th><th class="r">Rente</th><th class="r">Rentevast</th><th class="r">Looptijd</th><th>Fiscaal</th></tr></thead><tbody>${c.parts.map(p=>`<tr><td>${FORMS.find(x=>x[0]===p.form)[1]}</td><td>${esc(ownerName(p.owner))}</td><td class="r">${eur(p.principal)}</td><td class="r">${pct(p.annualRatePct)}</td><td class="r">${p.fixedRateMonths/12} jr</td><td class="r">${p.termMonths/12} jr</td><td>${FISCAL.find(x=>x[0]===p.fiscalRegime)[1]}</td></tr>`).join('')}</tbody></table>
-  <table style="margin-top:10px">${tr('Bruto maandlast 1e maand',eur(r.first?.gross||0,2))}${tr('Indicatief fiscaal voordeel',eur(r.first?.fe||0,2))}${tr('Netto maandlast 1e maand (indicatie)',eur(r.first?.net||0,2))}${tr('Bruto maandlast na rentevastperiode',r.afterFixed?eur(r.afterFixed.gross,2):'—')}${tr('Totale rente over looptijd',eur(r.totInt))}${tr('Aflossing einde looptijd',eur(r.totBullet))}</table>`:'<p>Geen opzet geselecteerd.</p>'}
-  <h2>5. Verantwoorde financiering</h2><table>${tr('Toetsrente',pct(t.rate))}${tr('Maximale hypotheek o.b.v. inkomen',eur(t.maxIncome))}${tr('Maximale hypotheek o.b.v. marktwaarde',eur(t.maxLtv))}${tr('Toegestane bruto woonlast',eur(t.minAllow,2)+' p/m')}</table>
-  <h2>6. Motivering</h2>${MOT.map(([k,l])=>a.motivation[k]?`<p><b>${l}.</b> ${esc(a.motivation[k])}</p>`:'').join('')||'<p>—</p>'}
+  return `<div class="rh"><div><div class="rt">Financieringsopzet &amp; Adviesrapport</div><div class="rs">${esc(a.name)} · dossier ${esc(d.id)}</div></div><div class="rs">Rekendatum: ${new Date().toLocaleDateString('nl-NL')}</div></div>
+  <h2>1. Klant</h2><table>${people().map(p=>tr(p.role==='primary'?'Aanvrager':'Partner',`${esc(pname(p))}${p.birthDate?' — geb. '+dNL(p.birthDate):''}`)).join('')}${(d.kids||[]).map(k=>tr('Kind',`${esc(pname(k))}${k.birthDate?' — geb. '+dNL(k.birthDate):''}${k.livingAtHome?'':' (niet thuiswonend)'}`)).join('')}${tr('Adres',esc([d.people[0].address,d.people[0].zip,d.people[0].city].filter(Boolean).join(', ')||'—'))}${tr('Huishouden',`${(d.hasPartner?2:1)+kidsHome(d).length} personen`)}${tr('Toetsinkomen',eur(toetsInkomen(d))+' p/j')}</table>
+  <h2>2. Doel</h2><p>${esc(lbl(OBJECTIVES,a.objective))}. ${esc(a.notes)}</p>
+  <h2>3. Financieringsopzet</h2><table>${a.objective==='bestaande_woning'?tr('Koopsom',eur(a.purchasePrice))+tr('Overdrachtsbelasting',eur(transferTax(a)))+tr('Leveringsakte',eur(a.deedOfTransferFee)):''}${tr('Totale onderpandkosten',eur(f.prop))}${tr('Financieringskosten (incl. NHG '+eur(f.nhg)+')',eur(f.fin))}<tr class="tot"><td>Financieringsbehoefte</td><td class="r">${eur(f.need)}</td></tr>${people().map(p=>{const x=a.alloc[p.id];const tot=x.ewr+x.savings+x.other;return tot?tr('Eigen middelen '+esc(pname(p)),eur(tot)):'';}).join('')}${tr('Overbruggingskrediet',eur(a.bridgeAmount))}<tr class="tot"><td>Hypotheek</td><td class="r">${eur(a.requestedMortgage)}</td></tr>${tr('Marktwaarde / LTV',`${eur(a.marketValue)} / ${f.ltv===null?'—':pct(f.ltv,1)}`)}${tr('NHG',a.nhgEnabled?'Ja':'Nee')}</table>
+  <h2>4. Maandlasten 1e maand${c?' — '+esc(c.name):''}</h2>${c?`<table>${tr('Bruto maandlast',eur(r.first?.gross||0,2))}${tr('Indicatief fiscaal effect',eur(r.first?.fe||0,2))}${tr('Netto maandlast (indicatie)',eur(r.first?.net||0,2))}${tr('Bruto maandlast na rentevastperiode',r.afterFixed?eur(r.afterFixed.gross,2):'—')}${tr('Totale rente over looptijd',eur(r.totInt))}${tr('Aflossing einde looptijd',eur(r.totBullet))}</table>`:'<p>Geen opzet geselecteerd.</p>'}
+  <h2>5. Leningdelen</h2>${c?`<table><thead><tr><th>Aflosvorm</th><th>Eigenaar</th><th class="r">Hoofdsom</th><th class="r">Rente</th><th class="r">Rentevast</th><th class="r">Looptijd</th><th>Recht</th></tr></thead><tbody>${c.parts.map(p=>`<tr><td>${lbl(FORMS,p.form)}</td><td>${esc(ownerName(p.owner))}</td><td class="r">${eur(p.principal)}</td><td class="r">${pct(p.annualRatePct)}</td><td class="r">${p.fixedRateMonths/12} jr</td><td class="r">${p.termMonths/12} jr</td><td>${lbl(FISCAL,p.fiscalRegime)}</td></tr>`).join('')}</tbody></table>`:'<p>—</p>'}
+  <h2>6. Verantwoorde financiering</h2><table>${tr('Toetsrente',pct(t.rate))}${tr('Maximale hypotheek o.b.v. inkomen',eur(t.maxIncome))}${tr('Maximale hypotheek o.b.v. marktwaarde',eur(t.maxLtv))}${tr('Toegestane bruto woonlast',eur(t.minAllow,2)+' p/m')}</table>
+  <h2>7. Adviesmotivering</h2>${MOT.map(([k,l])=>a.motivation[k]?`<p><b>${l}.</b> ${esc(a.motivation[k])}</p>`:'').join('')||'<p>—</p>'}
+  ${a.motivation.deviates?`<h2>8. Afwijking op het advies</h2><p>${esc(a.motivation.deviation||'—')}</p>`:''}
   <p class="disc">Dit rapport bevat indicatieve berekeningen. Netto lasten zijn gebaseerd op een vast aftrektarief en eigenwoningforfait (2026) en houden geen rekening met de persoonlijke belastingsituatie. Aan dit overzicht kunnen geen rechten worden ontleend; de definitieve acceptatie ligt bij de geldverstrekker.</p>`;
 }
+
+/* ================== AANVRAAG & NOTARIS ================== */
+function newApplication(o){
+  const a=adv(), c=selComp(a), r=c?calcComposition(c,a):null, n=a.applications.length+1;
+  return Object.assign({id:uid('ap'),lender:'',product:'',handler:'',language:'nl',route:'manual',phase:'concept',
+    snapshot:c?{date:today(),name:c.name,revision:c.revision,mortgage:a.requestedMortgage,gross:r.first?.gross||0,net:r.first?.net||0,parts:c.parts.map(p=>({form:p.form,owner:p.owner,principal:p.principal,rate:p.annualRatePct,fixed:p.fixedRateMonths,term:p.termMonths,fiscal:p.fiscalRegime}))}:null,
+    submittedDate:'',externalRef:'',proofRef:'',handover:'none',dissolving:{status:'unknown',date:''},bankGuarantee:{status:'unknown',date:''},endReason:'',
+    offers:[],docs:[],packageStatus:'',
+    notary:{route:'notary',office:'',contact:'',email:'',ref:'',date:a.closingDate||'',dateStatus:'unknown'},
+    invoice:{version:`OTD-${new Date().getFullYear()+1}-01`,debtor:'',amount:a.adviceFee||0,vat:'exempt',number:`IH-${new Date().getFullYear()}-${String(Math.floor(Math.random()*9000)+1000)}-${String(n).padStart(2,'0')}`},
+    sendPackage:{template:'HYP - NOT - Dossierinformatie hypotheek via uw kantoor v1',status:'none'},
+    settlement:{feeCheck:'',paymentStatus:'open',transported:false},
+    timeline:[{ts:nowStamp(),text:'Aanvraag aangemaakt'+(c?` vanuit opzet "${c.name}" (rev. ${c.revision})`:'')}]},o);
+}
+const logApp = (ap,text) => ap.timeline.unshift({ts:nowStamp(),text});
+function invoiceCalc(iv){ const a=iv.amount||0; if(iv.vat==='incl') return {net:R2(a/1.21),vat:R2(a-a/1.21),gross:a}; if(iv.vat==='excl') return {net:a,vat:R2(a*0.21),gross:R2(a*1.21)}; return {net:a,vat:0,gross:a}; }
 V.aanvraag = () => {
-  const a=adv(), done=CHECKLIST.filter(([k])=>a.checklist[k]).length;
-  return `<h1>Aanvraag &amp; notaris</h1><p class="sub">Voortgang van aanvraag tot passeren.</p>
-  <div class="kpis">${KPI('Voortgang',`${done} / ${CHECKLIST.length}`,'','acc')}${KPI('Passeerdatum',dNL(a.closingDate))}${KPI('Geselecteerde opzet',selComp(a)?esc(selComp(a).name):'—')}</div>
-  <div class="card check-list">${CHECKLIST.map(([k,l])=>F(l,`adv.checklist.${k}`,'check')).join('')}</div>`;
+  const a=adv(), wq=workQueue(a), ap=app(a), done=wq.filter(x=>x.done).length;
+  return `<h1>Aanvraag &amp; notaris</h1><p class="sub">Van aanvraag bij de geldgever tot passeren bij de notaris.</p>
+  <div class="kpis">${KPI('Werkvoorraad',`${done} / ${wq.length}`,'afgerond','acc')}${KPI('Aanvragen',a.applications.length)}${KPI('Fase',ap?lbl(PHASES,ap.phase):'—')}${KPI('Passeerdatum',dNL(ap?ap.notary.date:a.closingDate))}</div>
+  <div class="cols"><div>
+  <div class="card"><h2>Aanvragen</h2>${a.applications.length?`<div class="tw"><table><thead><tr><th>Geldgever</th><th>Product</th><th>Fase</th><th>Behandelaar</th><th></th></tr></thead><tbody>${a.applications.map(x=>`<tr${x.id===a.activeApplicationId?' class="selrow"':''}><td><b>${esc(x.lender||'—')}</b></td><td>${esc(x.product||'—')}</td><td><span class="badge ${x.phase==='closed'?'err':x.phase==='completed'?'ok':'nv'}">${lbl(PHASES,x.phase)}</span></td><td>${esc(x.handler||'—')}</td><td><button class="btn sm nv" data-act="openApp" data-arg="${x.id}">Openen</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nog geen aanvraag gestart.</p>'}
+  <div class="row-actions"><button class="btn pri sm" data-act="newAppModal"${selComp(a)?'':' disabled title="Selecteer eerst een opzet"'}>${a.applications.length?'+ Tweede geldgever':'+ Aanvraag starten'}</button></div></div>
+  ${ap?appDetail(a,ap):''}</div>
+  <div class="card hl"><h2>Werkvoorraad</h2><div class="check-list">${wq.map(x=>`<div class="wq"><label class="chk"><input type="checkbox" data-p="adv.checklist.${x.k}" data-t="check" id="${fid('adv.checklist.'+x.k)}"${x.done?' checked':''}${x.auto?' disabled':''}> ${esc(x.l)}</label>${x.auto?'<span class="badge ok">automatisch</span>':''}</div>`).join('')}</div></div></div>`;
 };
+function appDetail(a, ap){
+  const tabs=[['aanvraag','Aanvraag'],['offertes','Offertes & stukken'],['notaris','Notaris & factuur'],['tijdlijn','Tijdlijn']], t=S.ui.appTab;
+  const b='app.';
+  let body='';
+  if(t==='aanvraag'){
+    const sn=ap.snapshot;
+    body=`<div class="grid g3">${F('Geldgever',b+'lender')}${F('Product',b+'product')}${F('Behandelaar',b+'handler')}${F('Taal',b+'language','select',{options:[['nl','Nederlands'],['en','Engels']]})}${F('Aanvraagroute',b+'route','select',{options:[['manual','Handmatig'],['portal','Extern bankportaal'],['hdn','HDN-gebeurtenis']]})}${F('Fase',b+'phase','select',{options:PHASES})}</div>
+    <h3>Vastgelegde adviesversie</h3>${sn?`<div class="note info">Opzet "${esc(sn.name)}" (revisie ${sn.revision}) vastgelegd op ${dNL(sn.date)}: hypotheek ${eur(sn.mortgage)}, bruto ${eur(sn.gross,2)}, netto ${eur(sn.net,2)} p/m. ${sn.parts.map(p=>`${lbl(FORMS,p.form)} ${eur(p.principal)} à ${pct(p.rate)}`).join(' · ')}. Wijzigingen in het advies na dit moment veranderen deze versie niet.</div>`:'<p class="muted">Geen opzet vastgelegd.</p>'}
+    <h3>Indiening</h3><div class="grid g3">${F('Datum indiening',b+'submittedDate','date')}${F('Extern kenmerk',b+'externalRef')}${F('Bewijs / portaalreferentie',b+'proofRef')}</div>
+    <h3>Overdracht binnendienst</h3><div class="row-actions" style="margin-top:0">${ap.handover==='none'?'<button class="btn sm" data-act="handover">Overdragen aan binnendienst</button>':ap.handover==='handed'?'<span class="badge warn">Overgedragen — wacht op acceptatie</span> <button class="btn sm nv" data-act="handoverAccept">Overdracht accepteren</button>':'<span class="badge ok">Overdracht geaccepteerd</span>'}</div>
+    <h3>Ontbindende voorwaarden &amp; bankgarantie</h3><div class="grid g4">${F('Ontbindende voorwaarden',b+'dissolving.status','select',{options:COND_STATUS})}${ap.dissolving.status==='provisional'||ap.dissolving.status==='final'?F('Datum ontbindende voorwaarden',b+'dissolving.date','date'):RO('Datum','—')}${F('Steldatum bankgarantie',b+'bankGuarantee.status','select',{options:COND_STATUS})}${ap.bankGuarantee.status==='provisional'||ap.bankGuarantee.status==='final'?F('Datum bankgarantie',b+'bankGuarantee.date','date'):RO('Datum','—')}</div>
+    <h3>Beëindigen</h3><div class="grid g3">${F('Reden',b+'endReason','select',{options:[['','—'],['afwijzing','Afwijzing bank'],['intrekking','Intrekking klant']]})}<div class="fld" style="justify-content:end"><button class="btn sm ghost" data-act="endApp"${ap.endReason&&ap.phase!=='closed'?'':' disabled'}>Aanvraag beëindigen</button></div><div class="fld" style="justify-content:end"><button class="btn sm ghost" data-act="delApp">Aanvraag verwijderen</button></div></div>`;
+  } else if(t==='offertes'){
+    body=`<h3 style="margin-top:0">Offertes</h3>${ap.offers.length?ap.offers.map(o=>{const ob=`${b}offers.#${o.id}.`;return `<div class="item"><div class="item-h"><b>${o.type==='binding'?'Bindend aanbod':'Indicatieve offerte'}${o.ref?' — '+esc(o.ref):''} <span class="muted small">rev. ${o.revision}</span></b><span>${o.finalApproval?'<span class="badge ok">Finaal akkoord</span> ':''}<button class="btn sm" data-act="offerRev" data-arg="${o.id}">Nieuwe revisie</button> <button class="btn sm ghost" data-act="delOffer" data-arg="${o.id}">✕</button></span></div>
+      <div class="grid g4">${F('Soort',ob+'type','select',{options:[['indicative','Indicatief'],['binding','Bindend']]})}${F('Kenmerk',ob+'ref')}${F('Ontvangen',ob+'received','date')}${F('Geldig tot',ob+'validUntil','date')}${F('Hoofdsom',ob+'principal','money')}${F('Inhoudelijke controle',ob+'check','select',{options:[['pending','Nog controleren'],['correct','Correct'],['incorrect','Incorrect']]})}${F('Handtekeningroute',ob+'signRoute','select',{options:SIGN_ROUTES})}<div class="fld" style="justify-content:end">${F('Wijkt af van aanvraag',ob+'deviates','check')}</div></div>
+      ${o.principal&&ap.snapshot&&Math.abs(o.principal-ap.snapshot.mortgage)>0.01?`<div class="note warn">Hoofdsom offerte (${eur(o.principal)}) wijkt af van vastgelegde aanvraag (${eur(ap.snapshot.mortgage)}).</div>`:''}
+      ${o.validUntil&&o.validUntil<today()?'<div class="note err">Offerte is verlopen.</div>':''}
+      <div class="steps">${OFFER_STEPS.map(([k,l],i)=>`<button class="step ${o.steps[k]?'on':''}" data-act="offerStep" data-arg="${o.id}|${k}"${i>0&&!o.steps[OFFER_STEPS[i-1][0]]?' disabled':''}>${o.steps[k]?'✓ ':''}${l}${o.steps[k]?`<small>${esc(o.steps[k])}</small>`:''}</button>`).join('')}</div>
+      <div class="row-actions">${o.finalApproval?'':`<button class="btn sm nv" data-act="finalApproval" data-arg="${o.id}"${o.type==='binding'&&o.steps.processed?'':' disabled title="Alleen na verwerking bindend aanbod"'}>Finaal akkoord vastleggen</button>`}</div></div>`;}).join(''):'<p class="muted">Nog geen offertes.</p>'}
+    <div class="row-actions"><button class="btn sm" data-act="addOffer">+ Offerte</button></div>
+    <h3>Stukken</h3>${ap.docs.length?`<div class="tw"><table><thead><tr><th>Stuk</th><th>Van persoon</th><th>Peildatum</th><th>Status</th><th></th></tr></thead><tbody>${ap.docs.map(x=>{const db=`${b}docs.#${x.id}.`;return `<tr><td>${I(db+'name')}</td><td>${I(db+'personId','select',{options:[['joint','Gezamenlijk'],...personOpts()]})}</td><td>${I(db+'date','date')}</td><td>${I(db+'status','select',{options:DOC_STATUS})}</td><td><button class="btn sm ghost" data-act="delDoc" data-arg="${x.id}">✕</button></td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Nog geen stukken.</p>'}
+    <div class="row-actions"><button class="btn sm" data-act="addDoc">+ Nieuw stuk</button><button class="btn sm" data-act="addStdDocs">+ Standaardset</button><button class="btn sm" data-act="pkg" data-arg="Deelpakket verzonden">Deelpakket verzonden</button><button class="btn sm nv" data-act="pkg" data-arg="Compleet pakket verzonden">Compleet pakket verzonden</button>${ap.packageStatus?`<span class="badge ok">${esc(ap.packageStatus)}</span>`:''}</div>`;
+  } else if(t==='notaris'){
+    const iv=invoiceCalc(ap.invoice), fee=a.adviceFee+a.mediationFee;
+    body=`<div class="grid g3">${F('Afrondingsroute',b+'notary.route','select',{options:[['notary','Passeren bij notaris'],['private','Onderhandse wijziging']]})}</div>
+    ${ap.notary.route==='notary'?`<h3>Notaris</h3><div class="grid g3">${F('Kantoor',b+'notary.office')}${F('Contactpersoon',b+'notary.contact')}${F('E-mailadres ontvanger',b+'notary.email','email')}${F('Notaris dossierkenmerk',b+'notary.ref')}${F('Passeerdatum',b+'notary.date','date')}${F('Datumstatus',b+'notary.dateStatus','select',{options:COND_STATUS.filter(x=>x[0]!=='na')})}</div>`:'<div class="note info">Onderhandse wijziging: geen notaris nodig. Controleer of de wijziging door de geldgever is uitgevoerd.</div>'}
+    <h3>Declaratie (OTD)</h3><div class="grid g4">${F('OTD-versie',b+'invoice.version')}${F('Debiteur',b+'invoice.debtor','text',{ph:people().map(pname).join(' & ')})}${F('Geautoriseerd bedrag',b+'invoice.amount','money')}${F('Btw-behandeling',b+'invoice.vat','select',{options:[['exempt','Btw vrijgesteld'],['incl','Incl. 21% btw'],['excl','Excl. 21% btw']]})}</div>
+    <div class="grid g4" style="margin-top:8px">${RO('Factuurnummer',esc(ap.invoice.number))}${RO('Netto',eur(iv.net,2))}${RO('Btw ('+(ap.invoice.vat==='exempt'?'vrijgesteld':'21%')+')',eur(iv.vat,2))}${RO('Totaal',`<b>${eur(iv.gross,2)}</b>`)}</div>
+    ${ap.notary.route==='notary'?`<h3>Verzendpakket notaris</h3><div class="grid g3">${F('Sjabloon',b+'sendPackage.template')}${RO('Status',{none:'Niet verzonden',sent:'Verzonden',accepted:'Geaccepteerd',rejected:'Afgewezen',timeout:'Uitkomst onbekend — eerst reconciliëren',bounced:'Eerder geaccepteerd, later gebounct'}[ap.sendPackage.status])}</div>
+    <div class="row-actions">${['sent','accepted','rejected','timeout','bounced'].map(s=>`<button class="btn sm${s==='sent'?' nv':''}" data-act="pkgStatus" data-arg="${s}">${{sent:'Verzenden',accepted:'Simuleer: geaccepteerd',rejected:'Simuleer: afgewezen',timeout:'Simuleer: time-out',bounced:'Simuleer: bounce'}[s]}</button>`).join('')}</div>`:''}
+    <h3>Afrekennota, betaling en passeren</h3><div class="grid g3">${F('Afrekennota',b+'settlement.feeCheck','select',{options:[['','Nog niet ontvangen'],['ok','Afrekennota: fee klopt'],['missing','Afrekennota: fee ontbreekt'],['wrong','Afrekennota: fee wijkt af']]})}${F('Betalingsstatus',b+'settlement.paymentStatus','select',{options:[['open','Open'],['via_notary','Via notaris verrekend'],['separate','Betaling apart vastgelegd'],['paid','Betaald']]})}<div class="fld" style="justify-content:end">${F('Transportakte gepasseerd',b+'settlement.transported','check')}</div></div>
+    ${ap.settlement.feeCheck==='missing'||ap.settlement.feeCheck==='wrong'?`<div class="note err">Controleer de afrekennota: verwacht advies- en bemiddelingsfee ${eur(fee)} (declaratie ${eur(iv.gross,2)}).</div>`:''}`;
+  } else {
+    body=`<div class="timeline">${ap.timeline.map(x=>`<div class="tl"><span class="muted small">${esc(x.ts)}</span><div>${esc(x.text)}</div></div>`).join('')}</div>`;
+  }
+  return `<div class="card"><div class="item-h"><h2 style="margin:0">${esc(ap.lender||'Aanvraag')} <span class="badge nv">${lbl(PHASES,ap.phase)}</span></h2></div>
+  <div class="phasebar">${PHASES.filter(p=>p[0]!=='closed').map((p,i,arr)=>{const cur=PHASES.findIndex(x=>x[0]===ap.phase);return `<span class="${i<cur&&ap.phase!=='closed'?'done':''} ${p[0]===ap.phase?'cur':''}">${p[1]}</span>`;}).join('')}</div>
+  <div class="tabs" style="margin-top:12px">${tabs.map(([k,l])=>`<button class="tab ${t===k?'on':''}" data-act="appTab" data-arg="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+}
+
+/* ================== MODALS & DRAWER ================== */
+function modalHTML(){
+  if(!TMP.kind) return '';
+  if(TMP.kind==='dossier'){
+    const pf=(k,title)=>`<h3>${title}</h3><div class="grid g4">${F('Voornaam',`tmp.${k}.firstName`,'text',{req:true})}${F('Tussenvoegsel',`tmp.${k}.prefix`)}${F('Achternaam',`tmp.${k}.lastName`,'text',{req:true})}${F('Geboortedatum',`tmp.${k}.birthDate`,'date',{req:true})}${F('Geslacht (optioneel)',`tmp.${k}.gender`,'select',{options:[['','—'],['man','Man'],['vrouw','Vrouw']]})}</div>`;
+    return `<div class="modal"><div class="mbox"><div class="item-h"><h2 style="margin:0">Nieuw dossier</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>
+    ${pf('primary','Aanvrager')}<div style="margin-top:10px">${F('Met partner / medeaanvrager','tmp.hasPartner','check')}</div>${TMP.hasPartner?pf('partner','Partner'):''}
+    <h3>Kinderen</h3>${TMP.kids.map(k=>`<div class="grid g4" style="margin-bottom:8px">${F('Voornaam',`tmp.kids.#${k.id}.firstName`)}${F('Achternaam',`tmp.kids.#${k.id}.lastName`)}${F('Geboortedatum',`tmp.kids.#${k.id}.birthDate`,'date')}<div class="fld" style="justify-content:end"><button class="btn sm ghost" data-act="tmpDelKid" data-arg="${k.id}">Verwijderen</button></div></div>`).join('')||'<p class="muted">Geen kinderen.</p>'}
+    <div class="row-actions"><button class="btn sm" data-act="tmpAddKid">+ Kind</button></div>
+    ${TMP.error?`<div class="note err">${esc(TMP.error)}</div>`:''}
+    <div class="row-actions" style="justify-content:flex-end"><button class="btn" data-act="closeModal">Annuleren</button><button class="btn pri" data-act="createDossier">Dossier aanmaken</button></div></div></div>`;
+  }
+  if(TMP.kind==='app'){
+    return `<div class="modal"><div class="mbox"><div class="item-h"><h2 style="margin:0">Aanvraag starten</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>
+    <p class="muted">De geselecteerde opzet "${esc(selComp().name)}" wordt als adviesversie vastgelegd.</p>
+    <div class="grid g2">${F('Geldgever','tmp.lender','text',{req:true})}${F('Product','tmp.product')}${F('Behandelaar','tmp.handler')}${F('Taal','tmp.language','select',{options:[['nl','Nederlands'],['en','Engels']]})}${F('Aanvraagroute','tmp.route','select',{options:[['manual','Handmatig'],['portal','Extern bankportaal'],['hdn','HDN-gebeurtenis']]})}</div>
+    ${TMP.error?`<div class="note err">${esc(TMP.error)}</div>`:''}
+    <div class="row-actions" style="justify-content:flex-end"><button class="btn" data-act="closeModal">Annuleren</button><button class="btn pri" data-act="createApp">Aanvraag starten</button></div></div></div>`;
+  }
+  return '';
+}
+function drawerHTML(){
+  if(!S.ui.notesOpen) return '';
+  return `<div class="drawer"><div class="item-h"><h2 style="margin:0">Notities</h2><button class="btn sm ghost" data-act="toggleNotes">✕</button></div>
+  <p class="muted small">Interne dossiernotities — alleen voor intern gebruik, worden niet opgenomen in klantrapporten.</p>${I('dos.privateNotes','area',{rows:18,ph:'Interne notities…'})}</div>`;
+}
 
 /* ================== RENDER ================== */
 function render(){
@@ -736,54 +1000,120 @@ function render(){
   ${NAV.map(([g,items],gi)=>`<div class="grp">${g}</div>${items.map(([k,l],ix)=>`<button class="nav ${S.view===k?'on':''}" data-act="go" data-arg="${k}"><span class="n">${gi*6+ix+1}</span>${l}</button>`).join('')}`).join('')}`;
   const names=people().map(pname).join(' & ');
   document.getElementById('top').innerHTML = `<div class="who"><b>${esc(names||'Nieuw dossier')}</b><small><span class="pill">${esc(d.id)}</span> &nbsp;${esc(a.name)} · ${eur(a.requestedMortgage)}</small></div>
-  <button class="btn" data-act="new">Nieuw dossier</button><button class="btn" data-act="demo">Voorbeeld laden</button><button class="btn" data-act="import">Importeren</button><button class="btn" data-act="export">Exporteren</button><button class="btn pri" data-act="print">Rapport</button>`;
+  <label class="dsel"><span class="muted small">Actief dossier</span><select id="dosSel">${STORE.map(x=>`<option value="${x.dossier.id}"${x===S?' selected':''}>${esc(x.dossier.id)} — ${esc((x.dossier.hasPartner?x.dossier.people:[x.dossier.people[0]]).map(pname).join(' & '))}</option>`).join('')}</select></label>
+  <button class="btn" data-act="toggleNotes">Notities${d.privateNotes?' •':''}</button><button class="btn" data-act="newDossierModal">Nieuw dossier</button><button class="btn" data-act="demo">Voorbeeld</button><button class="btn" data-act="import">Importeren</button><button class="btn" data-act="export">Exporteren</button>${STORE.length>1?'<button class="btn ghost" data-act="delDossier">Dossier sluiten</button>':''}<button class="btn pri" data-act="print">Rapport</button>`;
   document.getElementById('view').innerHTML = (V[S.view]||V.overzicht)();
+  document.getElementById('overlay').innerHTML = modalHTML() + drawerHTML();
 }
 let pending=false, pointerDown=false;
 function queueRender(){ if(pointerDown){pending=true;return;} setTimeout(()=>{const id=document.activeElement&&document.activeElement.id; render(); if(id){const n=document.getElementById(id); if(n){n.focus(); if(n.select&&n.type==='text') try{n.select();}catch(e){}}}},0); }
 document.addEventListener('pointerdown',()=>{pointerDown=true;});
 document.addEventListener('pointerup',()=>{pointerDown=false; if(pending){pending=false; setTimeout(()=>queueRender(),0);}});
+function applyRules(path, val){
+  const a=adv();
+  // revisies
+  if(path.startsWith('dos.')) S.dossier.factRevision++;
+  const cm=path.match(/^adv\.compositions\.#([^.]+)\./); if(cm){const c=a.compositions.find(x=>x.id===cm[1]); if(c) c.revision++;}
+  // fiscale regels leningdelen
+  const pm=path.match(/^adv\.compositions\.#([^.]+)\.parts\.#([^.]+)\.(form|fiscalRegime|termMonths)$/);
+  if(pm){const c=a.compositions.find(x=>x.id===pm[1]), p=c&&c.parts.find(x=>x.id===pm[2]); if(p){
+    if(pm[3]==='fiscalRegime'){ if(val==='none') p.deductionMonths=0; else { if(p.form==='interest_only'&&val==='new'){p.form='annuity';} if(!p.deductionMonths) p.deductionMonths=p.termMonths; } }
+    if(pm[3]==='form' && val==='interest_only' && p.fiscalRegime==='new'){ p.fiscalRegime='none'; p.deductionMonths=0; }
+    if(pm[3]==='termMonths' && p.fiscalRegime!=='none' && p.deductionMonths>val) p.deductionMonths=val;
+  }}
+  // tijdlijn aanvraag
+  if(path==='app.phase'){ const ap=app(); if(ap) logApp(ap,'Fase gewijzigd naar "'+lbl(PHASES,val)+'"'); }
+  if(path.startsWith('app.docs.#') && path.endsWith('.status')){ const ap=app(); const doc=ap.docs.find(x=>path.includes(x.id)); if(doc) logApp(ap,`Stuk "${doc.name}" → ${lbl(DOC_STATUS,val)}`); }
+  if(path==='app.notary.dateStatus'||path==='app.notary.date'){ const ap=app(); logApp(ap,`Passeerdatum ${dNL(ap.notary.date)} (${lbl(COND_STATUS,ap.notary.dateStatus)})`); }
+  if(path==='app.settlement.transported' && val){ const ap=app(); ap.phase='completed'; logApp(ap,'Transportakte gepasseerd — fase "Gepasseerd"'); }
+  if(path==='dos.hasPartner' && !val && S.ui.personTab==='partner') S.ui.personTab='primary';
+}
 document.addEventListener('change',e=>{
   if(e.target.id==='advSel'){S.activeAdviceId=e.target.value;render();return;}
+  if(e.target.id==='dosSel'){S=STORE.find(x=>x.dossier.id===e.target.value)||S;render();return;}
   if(e.target.id==='importFile'){importFile(e.target);return;}
+  if(e.target.matches('[data-act=selPart],[data-act=selAll]')) return;
   const el=e.target.closest('[data-p]'); if(!el) return;
-  setP(el.dataset.p, parseVal(el));
-  if(el.dataset.p.endsWith('.form')){ /* aflossingsvrij: standaard box 3 niet afdwingen, wel waarschuwen via fiscaal */ }
+  const v=parseVal(el); setP(el.dataset.p, v); applyRules(el.dataset.p, v);
   queueRender();
 });
-document.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('input[data-p]')){ e.target.dispatchEvent(new Event('change',{bubbles:true})); } });
+document.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('input[data-p]')){ e.target.dispatchEvent(new Event('change',{bubbles:true})); } if(e.key==='Escape'&&(TMP.kind||S.ui.notesOpen)){TMP={};S.ui.notesOpen=false;render();} });
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
-  const act=b.dataset.act, arg=b.dataset.arg, a=adv(), d=S.dossier, c=comp(a);
+  const act=b.dataset.act, arg=b.dataset.arg, a=adv(), d=S.dossier, c=comp(a), ap=app(a);
   const A={
     go:()=>{S.view=arg;window.scrollTo(0,0);},
+    personTab:()=>{S.ui.personTab=arg;},
     openAdvice:()=>{S.activeAdviceId=arg;S.view='doel';},
     addAdvice:()=>{const n=newAdvice('Hypotheekadvies '+(S.advices.length+1));S.advices.push(n);S.activeAdviceId=n.id;S.view='doel';},
-    copyAdvice:()=>{const src=S.advices.find(x=>x.id===arg);const n=JSON.parse(JSON.stringify(src));n.id=uid('a');n.name=src.name+' (kopie)';S.advices.push(n);S.activeAdviceId=n.id;},
+    copyAdvice:()=>{const src=S.advices.find(x=>x.id===arg);const n=JSON.parse(JSON.stringify(src));n.id=uid('a');n.name=src.name+' (kopie)';n.applications=[];n.activeApplicationId=null;S.advices.push(n);S.activeAdviceId=n.id;},
     delAdvice:()=>{if(!confirm('Advies verwijderen?'))return;S.advices=S.advices.filter(x=>x.id!==arg);if(!S.advices.find(x=>x.id===S.activeAdviceId))S.activeAdviceId=S.advices[0].id;},
-    addIncome:()=>{const [pid,kind]=arg.split('|');d.incomes.push({id:uid('i'),personId:pid,kind,employer:'',startDate:'',endDate:'',period:'maand',grossSalary:0,holidayAllowancePct:8,inclusionPct:100,method:'drie_jaar',declarationAmount:0,year1Amount:0,year2Amount:0,year3Amount:0,grossAnnual:0});},
-    del:()=>{const [list,id]=arg.split('|');d[list]=d[list].filter(x=>x.id!==id);},
-    addKid:()=>d.kids.push({id:uid('k'),firstName:'',lastName:people()[0].lastName||'',birthDate:'',livingAtHome:true,coParenting:false}),
-    addAsset:()=>d.assets.push({id:uid('v'),personId:arg,category:'spaarrekening',institution:'',description:'',balance:0,monthlyDeposit:0}),
-    addLiab:()=>d.liabilities.push({id:uid('l'),personId:'primary',category:'persoonlijke_lening',description:'',creditLimit:0,monthlyPayment:0,annualAmount:0,currentBalance:0,interestPct:0,termMonths:0,startDate:'',endDate:'',repayBeforeMortgage:false}),
-    addExisting:()=>d.housing.existingParts.push({id:uid('e'),outstandingBalance:0,annualRatePct:0}),
-    delExisting:()=>{d.housing.existingParts=d.housing.existingParts.filter(x=>x.id!==arg);},
+    profileStart:()=>{d.profile.status='started';d.profile.startedAt=today();d.profile.validUntil=addDays(today(),14);},
+    profileReset:()=>{if(confirm('Klantprofiel terugzetten naar "niet aangemaakt"?')){d.profile.status='none';d.profile.startedAt='';d.profile.validUntil='';}},
+    addKid:()=>{const k=newKid({lastName:people()[0].lastName||''});d.kids.push(k);S.ui.personTab=k.id;S.view='klant';d.factRevision++;},
+    delKid:()=>{if(!confirm('Kind verwijderen?'))return;d.kids=d.kids.filter(k=>k.id!==arg);S.ui.personTab='primary';d.factRevision++;},
+    addIncome:()=>{const [pid,kind]=arg.split('|');d.incomes.push({id:uid('i'),personId:pid,kind,employer:'',startDate:'',endDate:'',period:'maand',grossSalary:0,holidayAllowancePct:8,inclusionPct:100,method:'drie_jaar',legalForm:'',kvk:'',declarationAmount:0,year1Amount:0,year2Amount:0,year3Amount:0,grossAnnual:0,benefitType:'WW',branch:'werkgever',provider:'',policyRef:'',accruedAnnual:0,projectedAnnual:0,source:OTHER_SOURCES[0]});d.factRevision++;},
+    del:()=>{const [list,id]=arg.split('|');d[list]=d[list].filter(x=>x.id!==id);d.factRevision++;},
+    addAsset:()=>{d.assets.push({id:uid('v'),personId:arg,category:'spaarrekening',institution:'',description:'',balance:0,balanceDate:today(),monthlyDeposit:0});d.factRevision++;},
+    addLiab:()=>{d.liabilities.push({id:uid('l'),personId:'primary',category:'persoonlijke_lening',provider:'',description:'',creditLimit:0,monthlyPayment:0,annualAmount:0,originalPrincipal:0,currentBalance:0,interestPct:0,termMonths:0,startDate:'',endDate:'',boxType:'',repayBeforeMortgage:false,settlementDate:'',settlementSource:''});d.factRevision++;},
+    addExisting:()=>{d.housing.existingParts.push({id:uid('e'),owner:'joint',form:'annuity',outstandingBalance:0,annualRatePct:0,fiscalRegime:'new'});d.factRevision++;},
+    delExisting:()=>{d.housing.existingParts=d.housing.existingParts.filter(x=>x.id!==arg);d.factRevision++;},
+    addHistory:()=>{d.housing.history.push({id:uid('h'),owner:'joint',amount:0,form:'annuity',fiscalRegime:'new',remainingDeductionMonths:360,remainingTermMonths:360});d.factRevision++;},
+    delHistory:()=>{d.housing.history=d.housing.history.filter(x=>x.id!==arg);d.factRevision++;},
+    takeoverHome:()=>{const h=d.housing;a.marketValue=h.marketValue;a.wozValue=h.wozValue;a.existingDebtToRefinance=R2(sum(h.existingParts,p=>p.outstandingBalance));},
+    calcNhg:()=>{a.nhgFee=nhgCalc(a);},
+    bridgeMax:()=>{a.bridgeAmount=availableOwnFunds(d).ewr;if(!a.bridgeRatePct)a.bridgeRatePct=4;},
     mortgageFromNeed:()=>{const f=funding(a);a.requestedMortgage=Math.max(0,R2(f.need-f.alloc-a.bridgeAmount));},
-    autoAlloc:()=>{const f=funding(a),av=availableOwnFunds(d);let need=Math.max(0,f.required);a.alloc.ewr=Math.min(av.ewr,need);need=R2(need-a.alloc.ewr);a.alloc.savings=Math.min(av.savings,need);need=R2(need-a.alloc.savings);a.alloc.other=need;},
-    openComp:()=>{a.activeCompositionId=arg;},
-    openCompGo:()=>{a.activeCompositionId=arg;S.view='samenstellen';},
+    autoAlloc:()=>{const f=funding(a);let need=Math.max(0,f.required);a.alloc=emptyAlloc();
+      for(const key of ['ewr','savings']) for(const p of people()){const pf=personFunds(d,p.id);const take=Math.min(pf[key],need);a.alloc[p.id][key]=R2(take);need=R2(need-take);}
+      a.alloc.primary.other=R2(need);},
+    generate:()=>{const m=methodAvailability(a,d).find(x=>x[0]===a.genMethod);if(!m||!m[2])return;const n=newComposition(m[1],generateParts(a.genMethod,a,d));a.compositions.push(n);a.activeCompositionId=n.id;},
+    openComp:()=>{a.activeCompositionId=arg;S.ui.selParts=[];},
+    openCompGo:()=>{a.activeCompositionId=arg;S.view='samenstellen';S.ui.selParts=[];},
     addComp:()=>{const n=newComposition('Opzet '+(a.compositions.length+1),[newPart({principal:a.requestedMortgage})]);a.compositions.push(n);a.activeCompositionId=n.id;},
-    dupComp:()=>{const n=JSON.parse(JSON.stringify(c));n.id=uid('c');n.name=c.name+' (kopie)';const map={};n.parts.forEach(p=>{const o=p.id;p.id=uid('p');map[o]=p.id;});n.extraRepayments.forEach(e=>{e.id=uid('x');e.partId=map[e.partId];});a.compositions.push(n);a.activeCompositionId=n.id;},
+    dupComp:()=>{const n=JSON.parse(JSON.stringify(c));n.id=uid('c');n.name=c.name+' (kopie)';n.revision=1;const map={};n.parts.forEach(p=>{const o=p.id;p.id=uid('p');map[o]=p.id;});n.extraRepayments.forEach(e=>{e.id=uid('x');e.partId=map[e.partId];});a.compositions.push(n);a.activeCompositionId=n.id;},
     delComp:()=>{if(!confirm('Opzet verwijderen?'))return;a.compositions=a.compositions.filter(x=>x.id!==c.id);if(a.selectedCompositionId===c.id)a.selectedCompositionId=null;a.activeCompositionId=a.compositions[0].id;},
     selectComp:()=>{a.selectedCompositionId=arg;},
-    addPart:()=>{const last=c.parts[c.parts.length-1];c.parts.push(newPart(last?{annualRatePct:last.annualRatePct,subsequentAnnualRatePct:last.subsequentAnnualRatePct,fixedRateMonths:last.fixedRateMonths,termMonths:last.termMonths}:{}));},
-    delPart:()=>{c.parts=c.parts.filter(p=>p.id!==arg);c.extraRepayments=c.extraRepayments.filter(x=>x.partId!==arg);},
-    fillRest:()=>{const r=calcComposition(c,a);c.parts.push(newPart({principal:r.rem}));},
-    addExtra:()=>{if(c.parts.length)c.extraRepayments.push({id:uid('x'),partId:c.parts[0].id,endOfYear:5,amount:10000});},
-    delExtra:()=>{c.extraRepayments=c.extraRepayments.filter(x=>x.id!==arg);},
+    selPart:()=>{const s=S.ui.selParts;S.ui.selParts=s.includes(arg)?s.filter(x=>x!==arg):[...s,arg];},
+    selAll:()=>{S.ui.selParts=S.ui.selParts.length===c.parts.length?[]:c.parts.map(p=>p.id);},
+    bulkDel:()=>{c.parts=c.parts.filter(p=>!S.ui.selParts.includes(p.id));c.extraRepayments=c.extraRepayments.filter(x=>!S.ui.selParts.includes(x.partId));S.ui.selParts=[];c.revision++;},
+    bulkRate:()=>{if(S.ui.bulkRate==null)return;for(const p of c.parts) if(S.ui.selParts.includes(p.id)) p.annualRatePct=S.ui.bulkRate;c.revision++;},
+    addPart:()=>{const r=calcComposition(c,a);c.parts.push(newPart({principal:Math.max(0,r.rem)}));c.revision++;},
+    delPart:()=>{c.parts=c.parts.filter(p=>p.id!==arg);c.extraRepayments=c.extraRepayments.filter(x=>x.partId!==arg);c.revision++;},
+    fillRest:()=>{const r=calcComposition(c,a);c.parts.push(newPart({principal:r.rem}));c.revision++;},
+    addExtra:()=>{if(c.parts.length){c.extraRepayments.push({id:uid('x'),partId:c.parts[0].id,endOfYear:5,amount:10000});c.revision++;}},
+    delExtra:()=>{c.extraRepayments=c.extraRepayments.filter(x=>x.id!==arg);c.revision++;},
+    schedMode:()=>{S.ui.schedMode=arg;},
     genMot:()=>genMotivation(),
-    new:()=>{if(confirm('Nieuw leeg dossier starten? Niet-geëxporteerde gegevens gaan verloren.'))S=newDossier();},
-    demo:()=>{if(confirm('Voorbeelddossier laden? Huidige gegevens worden vervangen.'))S=demoDossier();},
+    newAppModal:()=>{TMP={kind:'app',lender:'',product:'',handler:'',language:'nl',route:'manual'};},
+    createApp:()=>{if(!TMP.lender){TMP.error='Geldgever is verplicht.';return;}const n=newApplication({lender:TMP.lender,product:TMP.product,handler:TMP.handler,language:TMP.language,route:TMP.route});a.applications.push(n);a.activeApplicationId=n.id;S.ui.appTab='aanvraag';TMP={};},
+    openApp:()=>{a.activeApplicationId=arg;},
+    appTab:()=>{S.ui.appTab=arg;},
+    delApp:()=>{if(!confirm('Aanvraag verwijderen?'))return;a.applications=a.applications.filter(x=>x.id!==ap.id);a.activeApplicationId=a.applications[0]?.id||null;},
+    handover:()=>{ap.handover='handed';logApp(ap,'Overgedragen aan binnendienst');},
+    handoverAccept:()=>{ap.handover='accepted';logApp(ap,'Overdracht geaccepteerd door binnendienst');},
+    endApp:()=>{if(!confirm('Aanvraag beëindigen?'))return;ap.phase='closed';logApp(ap,'Aanvraag beëindigd: '+(ap.endReason==='afwijzing'?'afwijzing bank':'intrekking klant'));},
+    addOffer:()=>{ap.offers.push({id:uid('o'),type:'indicative',ref:'',received:today(),validUntil:addDays(today(),90),principal:ap.snapshot?ap.snapshot.mortgage:a.requestedMortgage,revision:1,deviates:false,check:'pending',signRoute:'signed_return',steps:{},finalApproval:false});logApp(ap,'Offerte toegevoegd');if(ap.phase==='submitted'||ap.phase==='concept')ap.phase='indicative_offer';},
+    delOffer:()=>{ap.offers=ap.offers.filter(o=>o.id!==arg);},
+    offerRev:()=>{const o=ap.offers.find(x=>x.id===arg);o.revision++;o.steps={};o.check='pending';o.received=today();logApp(ap,`Offerte${o.ref?" "+o.ref:""} revisie ${o.revision} ontvangen`);},
+    offerStep:()=>{const [oid,k]=arg.split('|');const o=ap.offers.find(x=>x.id===oid);if(o.steps[k]){delete o.steps[k];}else{o.steps[k]=today();logApp(ap,`Offerte${o.ref?" "+o.ref:""}: ${lbl(OFFER_STEPS,k)}`);if(k==='processed'&&o.type==='binding'&&['concept','submitted','indicative_offer','documents','underwriting'].includes(ap.phase))ap.phase='binding_offer';}},
+    finalApproval:()=>{const o=ap.offers.find(x=>x.id===arg);o.finalApproval=true;logApp(ap,'Finaal akkoord vastgelegd');if(PHASES.findIndex(x=>x[0]===ap.phase)<6)ap.phase='notary';},
+    addDoc:()=>{ap.docs.push({id:uid('d'),name:'Nieuw stuk',personId:'primary',date:today(),status:'requested'});},
+    addStdDocs:()=>{for(const p of people()) for(const n of ['Legitimatiebewijs','Werkgeversverklaring','Salarisstrook','Bankafschrift']) ap.docs.push({id:uid('d'),name:n,personId:p.id,date:today(),status:'requested'}); ap.docs.push({id:uid('d'),name:'Koopovereenkomst',personId:'joint',date:today(),status:'requested'},{id:uid('d'),name:'Taxatierapport',personId:'joint',date:today(),status:'requested'});if(ap.phase==='indicative_offer')ap.phase='documents';logApp(ap,'Standaardset stukken opgevraagd');},
+    delDoc:()=>{ap.docs=ap.docs.filter(x=>x.id!==arg);},
+    pkg:()=>{ap.packageStatus=arg;logApp(ap,arg);for(const x of ap.docs) if(x.status==='reviewed'||x.status==='received') x.status='sent';},
+    pkgStatus:()=>{ap.sendPackage.status=arg;logApp(ap,'Verzendpakket notaris: '+arg);},
+    toggleNotes:()=>{S.ui.notesOpen=!S.ui.notesOpen;},
+    newDossierModal:()=>{TMP={kind:'dossier',primary:emptyPerson('primary'),partner:emptyPerson('partner'),hasPartner:false,kids:[]};},
+    tmpAddKid:()=>{TMP.kids.push(newKid({lastName:TMP.primary.lastName}));},
+    tmpDelKid:()=>{TMP.kids=TMP.kids.filter(k=>k.id!==arg);},
+    createDossier:()=>{const ps=[TMP.primary].concat(TMP.hasPartner?[TMP.partner]:[]);
+      if(ps.some(p=>!p.firstName||!p.lastName||!p.birthDate)){TMP.error='Voornaam, achternaam en geboortedatum zijn verplicht.';return;}
+      const n=newDossier();Object.assign(n.dossier.people[0],TMP.primary,{id:'primary',role:'primary'});Object.assign(n.dossier.people[1],TMP.partner,{id:'partner',role:'partner'});n.dossier.hasPartner=TMP.hasPartner;n.dossier.kids=TMP.kids;
+      STORE.push(n);S=n;TMP={};S.view='klant';},
+    closeModal:()=>{TMP={};},
+    delDossier:()=>{if(!confirm('Dit dossier sluiten? Niet-geëxporteerde gegevens gaan verloren.'))return;STORE=STORE.filter(x=>x!==S);S=STORE[0];},
+    demo:()=>{const n=demoDossier();const ex=STORE.findIndex(x=>x.dossier.id===n.dossier.id);if(ex>=0){if(!confirm('Voorbeelddossier opnieuw laden?'))return;STORE[ex]=n;}else STORE.push(n);S=n;},
     export:()=>{const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const l=document.createElement('a');l.href=u;l.download=`${S.dossier.id}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);return 'norender';},
     import:()=>{document.getElementById('importFile').click();return 'norender';},
     print:()=>{printReport();return 'norender';}
@@ -792,7 +1122,7 @@ document.addEventListener('click',e=>{
 });
 function importFile(inp){
   const f=inp.files[0]; if(!f) return; const rd=new FileReader();
-  rd.onload=()=>{try{const o=JSON.parse(rd.result); if(!o.dossier||!o.advices) throw 0; S=o; S.view=S.view||'overzicht'; if(!Array.isArray(S.dossier.kids)){S.dossier.kids=Array.from({length:+S.dossier.children||0},(_,i)=>({id:uid('k'),firstName:'',lastName:'',birthDate:'',livingAtHome:true,coParenting:false}));delete S.dossier.children;} render();}catch(e){alert('Ongeldig dossierbestand.');} inp.value='';};
+  rd.onload=()=>{try{const o=JSON.parse(rd.result); if(!o.dossier||!o.advices) throw 0; const n=migrate(o); const ex=STORE.findIndex(x=>x.dossier.id===n.dossier.id); if(ex>=0) STORE[ex]=n; else STORE.push(n); S=n; S.view=S.view||'overzicht'; render();}catch(e){alert('Ongeldig dossierbestand.');} inp.value='';};
   rd.readAsText(f);
 }
 function printReport(){
@@ -800,11 +1130,11 @@ function printReport(){
   w.document.write(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Hypotheekadvies ${esc(S.dossier.id)}</title><style>
   body{font:12.5px/1.5 "Open Sans",Helvetica,Arial,sans-serif;color:#1d4273;margin:32px auto;max-width:780px;padding:0 20px}
   .rh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #3987cd;padding-bottom:10px;margin-bottom:8px}
-  .rt{font-size:24px;font-weight:700;color:#1c4a73}.rs{color:#555555}
-  h2{font-size:14px;color:#1c4a73;margin:22px 0 6px;border-bottom:1px solid #dddddd;padding-bottom:4px}
-  table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #eef1f5;text-align:left}th{font-size:10.5px;text-transform:uppercase;color:#555555}
+  .rt{font-size:22px;font-weight:700;color:#1c4a73}.rs{color:#555}
+  h2{font-size:14px;color:#1c4a73;margin:22px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}
+  table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #eee;text-align:left}th{font-size:10.5px;text-transform:uppercase;color:#555}
   .r{text-align:right}tr.tot td{font-weight:700;border-top:1.5px solid #1c4a73}
-  .disc{margin-top:26px;font-size:11px;color:#555555;border-top:1px solid #dddddd;padding-top:10px}
+  .disc{margin-top:26px;font-size:11px;color:#555;border-top:1px solid #ddd;padding-top:10px}
   .bar{position:fixed;top:10px;right:10px}@media print{.bar{display:none}body{margin:0 auto}}
   </style></head><body><div class="bar"><button onclick="window.print()">Printen / PDF</button></div>${reportHTML()}</body></html>`);
   w.document.close(); w.focus(); setTimeout(()=>{try{w.print();}catch(e){}},300);
