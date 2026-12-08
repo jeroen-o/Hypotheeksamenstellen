@@ -223,7 +223,7 @@ function newAdvice(name){
 function newDossier(){
   const a = newAdvice('Hypotheekadvies 1');
   return {view:'overzicht',activeAdviceId:a.id,
-    dossier:{id:'HB-'+new Date().getFullYear()+'-'+String(Math.floor(Math.random()*9000)+1000),hasPartner:false,children:0,
+    dossier:{id:'HB-'+new Date().getFullYear()+'-'+String(Math.floor(Math.random()*9000)+1000),hasPartner:false,kids:[],
       people:[emptyPerson('primary'),emptyPerson('partner')],
       incomes:[],assets:[],assetSettings:{primary:{wealthForBorrowingCapacity:0,unforeseenReserve:0},partner:{wealthForBorrowingCapacity:0,unforeseenReserve:0}},
       liabilities:[],housing:{type:'huurwoning',baseRent:0,serviceCosts:0,otherCosts:0,marketValue:0,status:'blijven',sellingPrice:0,sellingCosts:0,primaryOwnershipPct:50,existingParts:[]},
@@ -232,7 +232,7 @@ function newDossier(){
 }
 function demoDossier(){
   const s = newDossier(); const d = s.dossier;
-  d.id='HB-2026-0042'; d.hasPartner=true; d.children=1;
+  d.id='HB-2026-0042'; d.hasPartner=true; d.kids=[{id:uid('k'),firstName:'Noor',lastName:'van Dijk',birthDate:'2021-06-18',livingAtHome:true,coParenting:false}];
   Object.assign(d.people[0],{firstName:'Lotte',lastName:'Jansen',birthDate:'1992-04-14',email:'lotte@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
   Object.assign(d.people[1],{firstName:'Mark',prefix:'van',lastName:'Dijk',birthDate:'1990-09-02',email:'mark@example.nl',address:'Lindelaan 12',zip:'3511 AB',city:'Utrecht'});
   d.incomes=[
@@ -259,7 +259,9 @@ const adv = () => S.advices.find(a => a.id === S.activeAdviceId) || S.advices[0]
 const comp = (a=adv()) => a.compositions.find(c => c.id === a.activeCompositionId) || a.compositions[0];
 const selComp = (a=adv()) => a.compositions.find(c => c.id === a.selectedCompositionId);
 const people = () => S.dossier.hasPartner ? S.dossier.people : [S.dossier.people[0]];
+const kidsHome = d => (d.kids||[]).filter(k=>k.livingAtHome);
 const pname = p => [p.firstName,p.prefix,p.lastName].map(x=>(x||'').trim()).filter(Boolean).join(' ') || (p.role==='primary'?'Aanvrager':'Partner');
+const kname = k => [k.firstName,k.lastName].map(x=>(x||'').trim()).filter(Boolean).join(' ');
 const ownerName = o => o==='joint' ? 'Gezamenlijk' : pname(S.dossier.people.find(p=>p.id===o) || {role:o});
 const ownerOpts = () => [['joint','Gezamenlijk'],...people().map(p=>[p.id,pname(p)])];
 
@@ -460,7 +462,7 @@ const V = {};
 V.overzicht = () => {
   const d=S.dossier, a=adv(), f=funding(a), h=d.housing, av=availableOwnFunds(d);
   const inc=toetsInkomen(d), oblig=sum(d.liabilities.filter(l=>liabActive(l,a.closingDate)),liabMonthly), out=sum(d.liabilities,l=>l.currentBalance||0);
-  const hh=(d.hasPartner?2:1)+(+d.children||0);
+  const hh=(d.hasPartner?2:1)+kidsHome(d).length;
   return `<h1>Themaoverzicht</h1><p class="sub">Samenvatting van de inventarisatie en de lopende adviezen in dit dossier.</p>
   <div class="kpis">
     ${KPI('Huishouden',`${hh} pers.`,`${d.hasPartner?2:1} aanvrager${d.hasPartner?'s':''}`)}
@@ -482,8 +484,12 @@ V.klant = () => {
     ${F('E-mailadres',`dos.people.#${p.id}.email`,'email')}${F('Telefoon',`dos.people.#${p.id}.phone`)}${F('Straat en huisnummer',`dos.people.#${p.id}.address`)}${F('Postcode',`dos.people.#${p.id}.zip`)}${F('Plaats',`dos.people.#${p.id}.city`)}
     <div class="fld"><span class="lbl">Leeftijd op passeerdatum</span><div style="padding:7px 0">${ageAt(p.birthDate,adv().closingDate)??'—'} jaar</div></div></div></div>`;
   return `<h1>Klantgegevens</h1><p class="sub">Personalia van aanvrager(s) en samenstelling huishouden.</p>
-  <div class="card"><div class="grid g3">${F('Met partner / medeaanvrager','dos.hasPartner','check')}${F('Aantal inwonende kinderen','dos.children','num')}<div class="fld"><span class="lbl">Dossiernummer</span><div style="padding:7px 0"><span class="pill">${esc(d.id)}</span></div></div></div></div>
-  ${pf(d.people[0],0)}${d.hasPartner?pf(d.people[1],1):''}`;
+  <div class="card"><div class="grid g3">${F('Met partner / medeaanvrager','dos.hasPartner','check')}<div class="fld"><span class="lbl">Huishouden</span><div style="padding:7px 0">${(d.hasPartner?2:1)+kidsHome(d).length} personen, waarvan ${kidsHome(d).length} thuiswonend${kidsHome(d).length===1?' kind':'e kinderen'}</div></div><div class="fld"><span class="lbl">Dossiernummer</span><div style="padding:7px 0"><span class="pill">${esc(d.id)}</span></div></div></div></div>
+  ${pf(d.people[0],0)}${d.hasPartner?pf(d.people[1],1):''}
+  <div class="card"><div class="person" style="margin-top:0"><span class="av">K</span><b>Kinderen</b><span class="muted">— ${d.kids.length}</span></div>
+  ${d.kids.length?d.kids.map((k,ix)=>{const b=`dos.kids.#${k.id}.`,ag=ageAt(k.birthDate,adv().closingDate);return `<div class="item"><div class="item-h"><b>Kind ${ix+1}${kname(k)?' — '+esc(kname(k)):''}</b><span>${ag!==null?`<span class="badge nv">${ag} jaar op passeerdatum</span> `:''}<button class="btn sm ghost" data-act="del" data-arg="kids|${k.id}">Verwijderen</button></span></div>
+    <div class="grid g4">${F('Voornaam',b+'firstName')}${F('Achternaam',b+'lastName')}${F('Geboortedatum',b+'birthDate','date')}<div class="fld" style="justify-content:end;gap:6px">${F('Thuiswonend',b+'livingAtHome','check')}${F('Co-ouderschap',b+'coParenting','check')}</div></div></div>`;}).join(''):'<p class="muted">Geen kinderen vastgelegd.</p>'}
+  <div class="row-actions"><button class="btn sm" data-act="addKid">+ Kind</button></div></div>`;
 };
 V.inkomen = () => {
   const d=S.dossier;
@@ -706,7 +712,7 @@ function reportHTML(){
   const d=S.dossier, a=adv(), c=selComp(a), f=funding(a), r=c?calcComposition(c,a):null, t=toetsing(d,a,c);
   const tr=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`;
   return `<div class="rh"><div><div class="rt">Hypotheekadvies</div><div class="rs">${esc(a.name)} · dossier ${esc(d.id)}</div></div><div class="rs">Datum: ${new Date().toLocaleDateString('nl-NL')}</div></div>
-  <h2>1. Klant</h2><table>${people().map(p=>tr(p.role==='primary'?'Aanvrager':'Partner',`${esc(pname(p))}${p.birthDate?' — geb. '+dNL(p.birthDate):''}`)).join('')}${tr('Adres',esc([d.people[0].address,d.people[0].zip,d.people[0].city].filter(Boolean).join(', ')||'—'))}${tr('Huishouden',`${(d.hasPartner?2:1)+(+d.children||0)} personen`)}${tr('Toetsinkomen',eur(toetsInkomen(d))+' p/j')}</table>
+  <h2>1. Klant</h2><table>${people().map(p=>tr(p.role==='primary'?'Aanvrager':'Partner',`${esc(pname(p))}${p.birthDate?' — geb. '+dNL(p.birthDate):''}`)).join('')}${tr('Adres',esc([d.people[0].address,d.people[0].zip,d.people[0].city].filter(Boolean).join(', ')||'—'))}${tr('Huishouden',`${(d.hasPartner?2:1)+kidsHome(d).length} personen`)}${(d.kids||[]).map(k=>tr('Kind',`${esc(kname(k)||'Kind')}${k.birthDate?' — geb. '+dNL(k.birthDate):''}${k.livingAtHome?'':' (niet thuiswonend)'}`)).join('')}${tr('Toetsinkomen',eur(toetsInkomen(d))+' p/j')}</table>
   <h2>2. Doel</h2><p>${esc(OBJECTIVES.find(o=>o[0]===a.objective)[1])}. ${esc(a.notes)}</p>
   <h2>3. Financieringsopzet</h2><table>${a.objective==='bestaande_woning'?tr('Koopsom',eur(a.purchasePrice))+tr('Overdrachtsbelasting',eur(transferTax(a)))+tr('Leveringsakte',eur(a.deedOfTransferFee)):''}${tr('Totale onderpandkosten',eur(f.prop))}${tr('Financieringskosten (incl. NHG '+eur(f.nhg)+')',eur(f.fin))}<tr class="tot"><td>Financieringsbehoefte</td><td class="r">${eur(f.need)}</td></tr>${tr('Eigen middelen',eur(f.alloc))}${tr('Overbruggingskrediet',eur(a.bridgeAmount))}<tr class="tot"><td>Hypotheek</td><td class="r">${eur(a.requestedMortgage)}</td></tr>${tr('Marktwaarde / LTV',`${eur(a.marketValue)} / ${f.ltv===null?'—':pct(f.ltv,1)}`)}${tr('NHG',a.nhgEnabled?'Ja':'Nee')}</table>
   <h2>4. Samenstelling${c?' — '+esc(c.name):''}</h2>${c?`<table><thead><tr><th>Aflosvorm</th><th>Eigenaar</th><th class="r">Hoofdsom</th><th class="r">Rente</th><th class="r">Rentevast</th><th class="r">Looptijd</th><th>Fiscaal</th></tr></thead><tbody>${c.parts.map(p=>`<tr><td>${FORMS.find(x=>x[0]===p.form)[1]}</td><td>${esc(ownerName(p.owner))}</td><td class="r">${eur(p.principal)}</td><td class="r">${pct(p.annualRatePct)}</td><td class="r">${p.fixedRateMonths/12} jr</td><td class="r">${p.termMonths/12} jr</td><td>${FISCAL.find(x=>x[0]===p.fiscalRegime)[1]}</td></tr>`).join('')}</tbody></table>
@@ -757,6 +763,7 @@ document.addEventListener('click',e=>{
     delAdvice:()=>{if(!confirm('Advies verwijderen?'))return;S.advices=S.advices.filter(x=>x.id!==arg);if(!S.advices.find(x=>x.id===S.activeAdviceId))S.activeAdviceId=S.advices[0].id;},
     addIncome:()=>{const [pid,kind]=arg.split('|');d.incomes.push({id:uid('i'),personId:pid,kind,employer:'',startDate:'',endDate:'',period:'maand',grossSalary:0,holidayAllowancePct:8,inclusionPct:100,method:'drie_jaar',declarationAmount:0,year1Amount:0,year2Amount:0,year3Amount:0,grossAnnual:0});},
     del:()=>{const [list,id]=arg.split('|');d[list]=d[list].filter(x=>x.id!==id);},
+    addKid:()=>d.kids.push({id:uid('k'),firstName:'',lastName:people()[0].lastName||'',birthDate:'',livingAtHome:true,coParenting:false}),
     addAsset:()=>d.assets.push({id:uid('v'),personId:arg,category:'spaarrekening',institution:'',description:'',balance:0,monthlyDeposit:0}),
     addLiab:()=>d.liabilities.push({id:uid('l'),personId:'primary',category:'persoonlijke_lening',description:'',creditLimit:0,monthlyPayment:0,annualAmount:0,currentBalance:0,interestPct:0,termMonths:0,startDate:'',endDate:'',repayBeforeMortgage:false}),
     addExisting:()=>d.housing.existingParts.push({id:uid('e'),outstandingBalance:0,annualRatePct:0}),
@@ -785,7 +792,7 @@ document.addEventListener('click',e=>{
 });
 function importFile(inp){
   const f=inp.files[0]; if(!f) return; const rd=new FileReader();
-  rd.onload=()=>{try{const o=JSON.parse(rd.result); if(!o.dossier||!o.advices) throw 0; S=o; S.view=S.view||'overzicht'; render();}catch(e){alert('Ongeldig dossierbestand.');} inp.value='';};
+  rd.onload=()=>{try{const o=JSON.parse(rd.result); if(!o.dossier||!o.advices) throw 0; S=o; S.view=S.view||'overzicht'; if(!Array.isArray(S.dossier.kids)){S.dossier.kids=Array.from({length:+S.dossier.children||0},(_,i)=>({id:uid('k'),firstName:'',lastName:'',birthDate:'',livingAtHome:true,coParenting:false}));delete S.dossier.children;} render();}catch(e){alert('Ongeldig dossierbestand.');} inp.value='';};
   rd.readAsText(f);
 }
 function printReport(){
