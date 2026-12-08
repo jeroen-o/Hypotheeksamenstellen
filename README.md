@@ -11,4 +11,6 @@ Adviseurswerkblad voor hypotheekadvies als één standalone HTML-bestand (`index
 Gegevens staan alleen in het geheugen (geen localStorage, geschikt voor Google Sites-embed). Gebruik **Exporteren/Importeren** (JSON) om een dossier te bewaren.
 
 ## Parameters (2026, verifiëren)
+Huisstijl: kleuren en lettertype (Open Sans) afgeleid van de stylesheet van hypotheekbond.nl — primair #1c4a73, actie #3987cd.
+
 Aftrektarief 37,56%, eigenwoningforfait 0,35%, Hillen-afbouw, NHG-provisie 0,4%, NHG-grens € 470.000 / € 498.200, startersgrens OVB € 555.000, toetsrente min. 5% bij rentevast < 10 jaar. Woonquotetabellen zijn overgenomen uit de bronapplicatie. Alle uitkomsten zijn indicatief.

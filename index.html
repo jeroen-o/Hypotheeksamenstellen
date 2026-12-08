@@ -6,14 +6,14 @@
 <title>Hypotheek Samenstellen</title>
 <style>
 :root{
-  --navy:#0f2a4a; --navy-2:#173a63; --navy-3:#24507f;
-  --accent:#e8730c; --accent-2:#fff1e4;
-  --ok:#1f8a4c; --ok-bg:#e6f4ec; --warn:#b26a00; --warn-bg:#fff5df; --err:#b42318; --err-bg:#fdecea;
-  --bg:#f3f5f8; --card:#ffffff; --line:#dde3ea; --text:#17212f; --muted:#5d6b7c;
+  --navy:#1c4a73; --navy-2:#1d4273; --navy-3:#3470a8;
+  --accent:#3987cd; --accent-2:#e2eaf0;
+  --ok:#468847; --ok-bg:#edf5e8; --warn:#b26a00; --warn-bg:#fff5df; --err:#b42318; --err-bg:#fdecea;
+  --bg:#f5f5f5; --card:#ffffff; --line:#dddddd; --text:#1d4273; --muted:#555555;
   --radius:10px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Open Sans",Helvetica,Arial,"Lucida Grande",sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
 /* sidebar */
@@ -24,7 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .grp{padding:12px 20px 4px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#8aa2bd}
 .nav{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:8px 20px;color:#dbe5f1;cursor:pointer;border-left:3px solid transparent}
 .nav:hover{background:rgba(255,255,255,.06)}
-.nav.on{background:var(--navy-2);border-left-color:var(--accent);color:#fff;font-weight:600}
+.nav.on{background:rgba(255,255,255,.12);border-left-color:var(--accent);color:#fff;font-weight:600}
 .nav .n{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;background:rgba(255,255,255,.1);flex:none}
 .nav.on .n{background:var(--accent);color:#fff}
 .side .advsel{margin:6px 20px 8px;display:grid;gap:6px}
@@ -69,7 +69,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--navy);text-transform:uppercase;l
 .inp .pre{position:absolute;left:9px;color:var(--muted)}
 .inp .post{position:absolute;right:9px;color:var(--muted);font-size:12px}
 input[data-t=money],input[data-t=pct],input[data-t=num],input[data-t=years]{text-align:right}
-input:focus,select:focus,textarea:focus{outline:2px solid rgba(232,115,12,.35);border-color:var(--accent)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(57,135,205,.35);border-color:var(--accent)}
 textarea{resize:vertical}
 .chk{display:flex;gap:8px;align-items:center;cursor:pointer}
 .chk input{width:16px;height:16px;accent-color:var(--accent)}
@@ -646,13 +646,13 @@ function chartDebt(ys){
   if(!ys.length) return '<p class="muted">Geen leningdelen.</p>';
   const m=niceMax(Math.max(...ys.map(y=>y.open)));
   return chartFrame(ys,m,g=>{const pts=ys.map((y,i)=>`${g.x(i)},${g.y(y.open)}`).join(' ');
-    return `<polygon points="${g.x(0)},${g.y(0)} ${pts} ${g.x(ys.length-1)},${g.y(0)}" fill="rgba(23,58,99,.14)"/><polyline points="${pts}" fill="none" stroke="#173a63" stroke-width="2.5"/>`;})+'<div class="legend"><span><i style="background:#173a63"></i>Restschuld begin jaar (jaar van looptijd)</span></div>';
+    return `<polygon points="${g.x(0)},${g.y(0)} ${pts} ${g.x(ys.length-1)},${g.y(0)}" fill="rgba(28,74,115,.14)"/><polyline points="${pts}" fill="none" stroke="#1c4a73" stroke-width="2.5"/>`;})+'<div class="legend"><span><i style="background:#1c4a73"></i>Restschuld begin jaar (jaar van looptijd)</span></div>';
 }
 function chartPay(ys){
   if(!ys.length) return '<p class="muted">Geen leningdelen.</p>';
   const m=niceMax(Math.max(...ys.map(y=>Math.max(y.gross1,y.net1))));
   return chartFrame(ys,m,g=>{const l=k=>ys.map((y,i)=>`${g.x(i)},${g.y(Math.max(0,y[k]))}`).join(' ');
-    return `<polyline points="${l('gross1')}" fill="none" stroke="#e8730c" stroke-width="2.5"/><polyline points="${l('net1')}" fill="none" stroke="#173a63" stroke-width="2.5" stroke-dasharray="5 3"/>`;})+'<div class="legend"><span><i style="background:#e8730c"></i>Bruto</span><span><i style="background:#173a63"></i>Netto</span></div>';
+    return `<polyline points="${l('gross1')}" fill="none" stroke="#3987cd" stroke-width="2.5"/><polyline points="${l('net1')}" fill="none" stroke="#1c4a73" stroke-width="2.5" stroke-dasharray="5 3"/>`;})+'<div class="legend"><span><i style="background:#3987cd"></i>Bruto</span><span><i style="background:#1c4a73"></i>Netto</span></div>';
 }
 V.toetsing = () => {
   const a=adv(), c=selComp(a)||comp(a), t=toetsing(S.dossier,a,c), f0=t.res[0];
@@ -791,13 +791,13 @@ function importFile(inp){
 function printReport(){
   const w=window.open('','_blank'); if(!w){alert('Pop-up geblokkeerd: sta pop-ups toe om het rapport te printen.');return;}
   w.document.write(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Hypotheekadvies ${esc(S.dossier.id)}</title><style>
-  body{font:12.5px/1.5 "Segoe UI",system-ui,Arial,sans-serif;color:#17212f;margin:32px auto;max-width:780px;padding:0 20px}
-  .rh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #e8730c;padding-bottom:10px;margin-bottom:8px}
-  .rt{font-size:24px;font-weight:700;color:#0f2a4a}.rs{color:#5d6b7c}
-  h2{font-size:14px;color:#0f2a4a;margin:22px 0 6px;border-bottom:1px solid #dde3ea;padding-bottom:4px}
-  table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #eef1f5;text-align:left}th{font-size:10.5px;text-transform:uppercase;color:#5d6b7c}
-  .r{text-align:right}tr.tot td{font-weight:700;border-top:1.5px solid #0f2a4a}
-  .disc{margin-top:26px;font-size:11px;color:#5d6b7c;border-top:1px solid #dde3ea;padding-top:10px}
+  body{font:12.5px/1.5 "Open Sans",Helvetica,Arial,sans-serif;color:#1d4273;margin:32px auto;max-width:780px;padding:0 20px}
+  .rh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #3987cd;padding-bottom:10px;margin-bottom:8px}
+  .rt{font-size:24px;font-weight:700;color:#1c4a73}.rs{color:#555555}
+  h2{font-size:14px;color:#1c4a73;margin:22px 0 6px;border-bottom:1px solid #dddddd;padding-bottom:4px}
+  table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #eef1f5;text-align:left}th{font-size:10.5px;text-transform:uppercase;color:#555555}
+  .r{text-align:right}tr.tot td{font-weight:700;border-top:1.5px solid #1c4a73}
+  .disc{margin-top:26px;font-size:11px;color:#555555;border-top:1px solid #dddddd;padding-top:10px}
   .bar{position:fixed;top:10px;right:10px}@media print{.bar{display:none}body{margin:0 auto}}
   </style></head><body><div class="bar"><button onclick="window.print()">Printen / PDF</button></div>${reportHTML()}</body></html>`);
   w.document.close(); w.focus(); setTimeout(()=>{try{w.print();}catch(e){}},300);
